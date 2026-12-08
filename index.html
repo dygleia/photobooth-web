@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>Photobooth</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script src="./config.js"></script>
   <style>
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; user-select: none; }
@@ -37,10 +38,8 @@
       position: fixed; left: 50%; bottom: max(38px, env(safe-area-inset-bottom)); transform: translateX(-50%);
       z-index: 18; padding: 18px 42px; border-radius: 999px; border: 2px solid rgba(255,255,255,0.45);
       background: rgba(24, 16, 20, 0.72); backdrop-filter: blur(10px);
-      color: #fff; font-size: 20px; font-weight: 700; letter-spacing: 0.3px; cursor: pointer;
-      display: none;
+      color: #fff; font-size: 20px; font-weight: 700; cursor: pointer; display: none;
     }
-    .tap-start:disabled { opacity: 0.45; cursor: default; }
 
     .strip {
       position: fixed; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); transform: translateX(-50%);
@@ -57,48 +56,76 @@
     .thumb.filled { border: 3px solid #fff; background: #000; }
     .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
-    .welcome {
-      position: fixed; inset: 0; z-index: 30;
-      background: transparent;
-      display: block; overflow: hidden;
+    .welcome { position: fixed; inset: 0; z-index: 30; background: transparent; display: block; overflow: hidden; }
+    .welcome-bg {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      object-fit: fill; pointer-events: none; display: none; transform-origin: center center;
     }
-    .welcome-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; display: none; }
     .welcome-fallback {
       position: relative; z-index: 1; height: 100%;
       display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
       text-align: center; padding: max(36px, env(safe-area-inset-top)) 24px 0;
     }
-    .welcome-fallback h1 {
-      margin: 0 0 6px; font-size: clamp(28px, 5vw, 46px); color: #fff;
-      text-shadow: 0 4px 18px rgba(0,0,0,0.65);
-    }
-    .welcome-fallback p {
-      margin: 0; color: #f8e4ee; font-size: 16px;
-      text-shadow: 0 2px 12px rgba(0,0,0,0.65);
-    }
+    .welcome-fallback h1 { margin: 0 0 6px; font-size: clamp(28px, 5vw, 46px); text-shadow: 0 4px 18px rgba(0,0,0,0.65); }
+    .welcome-fallback p { margin: 0; color: #f8e4ee; font-size: 16px; text-shadow: 0 2px 12px rgba(0,0,0,0.65); }
     .welcome-start {
       position: absolute; z-index: 3; left: 50%; top: 78%; transform: translate(-50%, -50%);
       height: 58px; font-size: 20px; background: #f4a7c8; color: #22121a;
       border: 0; border-radius: 999px; font-weight: 800; cursor: pointer;
-      padding: 0 32px; white-space: nowrap;
-      box-shadow: 0 10px 28px rgba(0,0,0,0.32);
+      padding: 0 32px; white-space: nowrap; box-shadow: 0 10px 28px rgba(0,0,0,0.32);
     }
-    .welcome-start:disabled { opacity: 0.5; cursor: default; }
-    .secret-edit {
-      position: absolute; top: 0; right: 0; z-index: 4;
-      width: 84px; height: 84px; background: transparent; border: 0;
+    .pair-pill {
+      position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left));
+      z-index: 34; padding: 7px 13px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.25);
+      background: rgba(20, 14, 18, 0.65); color: #f8e4ee; font-size: 12px; font-weight: 700; cursor: pointer;
     }
+    .pair-pill.ok { border-color: #7ee787; color: #c7f9cc; }
+    .secret-edit { position: absolute; top: 0; right: 0; z-index: 4; width: 84px; height: 84px; background: transparent; border: 0; }
+
+    .modal {
+      position: fixed; inset: 0; z-index: 50; background: rgba(12, 8, 11, 0.86);
+      display: none; align-items: center; justify-content: center; padding: 20px;
+    }
+    .modal-card {
+      width: 100%; max-width: 340px; background: #22181e; border: 1px solid #493340;
+      border-radius: 16px; padding: 18px; text-align: center;
+    }
+    .modal-card h2 { margin: 0 0 6px; font-size: 18px; }
+    .modal-card p { margin: 0 0 12px; font-size: 13px; color: #d8bccb; }
+    .modal-card input {
+      width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #593e4e;
+      background: #140e12; color: #fff; font-size: 24px; font-weight: 800;
+      text-align: center; letter-spacing: 6px; user-select: text;
+    }
+    .modal-row { display: flex; gap: 8px; margin-top: 12px; }
+    .modal-row button { flex: 1; padding: 12px; border-radius: 10px; border: 0; font-weight: 700; cursor: pointer; background: #f4a7c8; color: #22121a; }
+    .modal-row button.alt { background: #362730; color: #fff; }
 
     .result {
       position: fixed; inset: 0; z-index: 35; background: rgba(14, 10, 13, 0.96);
-      display: none; flex-direction: column; align-items: center; justify-content: center;
-      padding: 20px; gap: 16px;
+      display: none; align-items: center; justify-content: center; padding: 20px; gap: 24px; flex-wrap: wrap;
     }
-    .result img { max-height: 74dvh; max-width: 92vw; border-radius: 10px; background: #fff; }
-    .result-actions { display: flex; gap: 12px; }
+    .result-photo { max-height: 78dvh; max-width: min(52vw, 440px); border-radius: 10px; background: #fff; }
+    .result-side { width: min(90vw, 310px); display: flex; flex-direction: column; gap: 12px; align-items: center; text-align: center; }
+    .timer-badge {
+      padding: 6px 14px; border-radius: 999px; background: #31232b;
+      color: #f2d68a; font-size: 14px; font-weight: 800;
+    }
+    .qr-box {
+      background: #fff; padding: 10px; border-radius: 12px;
+      min-width: 176px; min-height: 176px;
+      display: flex; align-items: center; justify-content: center; color: #22121a; font-size: 12px;
+    }
+    .copies { display: flex; gap: 8px; width: 100%; }
+    .copies button {
+      flex: 1; padding: 12px 0; border-radius: 12px; border: 2px solid #47333f;
+      background: #23181f; color: #fff; font-size: 16px; font-weight: 800; cursor: pointer;
+    }
+    .copies button.active { border-color: #f4a7c8; background: #f4a7c8; color: #22121a; }
+    .result-actions { display: flex; gap: 10px; width: 100%; }
     .result-actions button {
-      padding: 15px 34px; border-radius: 999px; border: 0;
-      font-size: 18px; font-weight: 700; cursor: pointer; background: #f4a7c8; color: #22121a;
+      flex: 1; padding: 14px 16px; border-radius: 999px; border: 0;
+      font-size: 16px; font-weight: 800; cursor: pointer; background: #f4a7c8; color: #22121a;
     }
     .result-actions button.alt { background: #2f2329; color: #fff; }
     .result-actions button:disabled { opacity: 0.45; cursor: default; }
@@ -106,8 +133,7 @@
     .toast {
       position: fixed; top: max(18px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
       z-index: 40; padding: 8px 16px; border-radius: 999px;
-      background: rgba(0, 0, 0, 0.55); color: #f8e4ee; font-size: 14px;
-      pointer-events: none; transition: opacity 0.2s;
+      background: rgba(0, 0, 0, 0.55); color: #f8e4ee; font-size: 14px; pointer-events: none;
     }
     .toast:empty { opacity: 0; }
   </style>
@@ -117,6 +143,7 @@
     <video id="video" autoplay playsinline muted></video>
   </div>
 
+  <button class="pair-pill" id="pairPill">Printer: Belum Pair</button>
   <button class="close-btn" id="cancelBtn" aria-label="Batal">✕</button>
 
   <div class="ring-wrap" id="ringWrap">
@@ -143,10 +170,33 @@
   </div>
 
   <div class="result" id="resultView">
-    <img id="resultImg" alt="Hasil 4R" />
-    <div class="result-actions">
-      <button id="printBtn">Print</button>
-      <button id="retakeBtn" class="alt">Ambil Semula</button>
+    <img id="resultImg" class="result-photo" alt="Hasil 4R" />
+    <div class="result-side">
+      <div class="timer-badge" id="previewTimer">Tutup dalam 10s</div>
+      <div class="qr-box" id="qrBox">Jana QR...</div>
+      <div style="font-size:12px;color:#dfc2d0;">Imbas QR untuk simpan softcopy</div>
+      <div style="font-size:13px;color:#dfc2d0;">Nak print berapa keping 4R? (maks 3)</div>
+      <div class="copies" id="copiesRow">
+        <button type="button" data-copies="1" class="active">1</button>
+        <button type="button" data-copies="2">2</button>
+        <button type="button" data-copies="3">3</button>
+      </div>
+      <div class="result-actions">
+        <button id="printBtn">Print</button>
+        <button id="retakeBtn" class="alt">Ambil Semula</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="pairModal">
+    <div class="modal-card">
+      <h2>Pair Print Agent</h2>
+      <p>Masukkan kod 6 digit dari laptop.</p>
+      <input id="pairInput" maxlength="6" inputmode="numeric" placeholder="000000" />
+      <div class="modal-row">
+        <button id="savePairBtn">Sambung</button>
+        <button id="closePairBtn" class="alt">Tutup</button>
+      </div>
     </div>
   </div>
 
@@ -155,6 +205,9 @@
   <script>
     const sb = supabase.createClient(window.BOOTH_ENV.SUPABASE_URL, window.BOOTH_ENV.SUPABASE_ANON_KEY);
     const video = document.getElementById('video');
+    const pairPill = document.getElementById('pairPill');
+    const pairModal = document.getElementById('pairModal');
+    const pairInput = document.getElementById('pairInput');
     const startBtn = document.getElementById('startBtn');
     const cancelBtn = document.getElementById('cancelBtn');
     const stripEl = document.getElementById('strip');
@@ -169,6 +222,8 @@
     const welcomeBtn = document.getElementById('welcomeBtn');
     const resultView = document.getElementById('resultView');
     const resultImg = document.getElementById('resultImg');
+    const previewTimer = document.getElementById('previewTimer');
+    const qrBox = document.getElementById('qrBox');
     const printBtn = document.getElementById('printBtn');
     const retakeBtn = document.getElementById('retakeBtn');
     const toastEl = document.getElementById('toast');
@@ -180,13 +235,40 @@
     let activeCfg = null;
     let overlayImg = null;
     let finalBlob = null;
+    let currentPhotoId = '';
+    let selectedCopies = 1;
     let runToken = 0;
+    let previewTimerId = null;
     let cameraReady = false;
     let secretTaps = 0;
     let secretTimer = null;
 
+    const queryPair = new URLSearchParams(location.search).get('pair');
+    let pairCode = (queryPair || localStorage.getItem('callas_pair_code') || '').replace(/\D/g, '').slice(0, 6);
+    if (pairCode) localStorage.setItem('callas_pair_code', pairCode);
+
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const setToast = (t) => { toastEl.textContent = t || ''; };
+
+    async function refreshPairStatus() {
+      if (!pairCode) {
+        pairPill.textContent = 'Printer: Belum Pair';
+        pairPill.classList.remove('ok');
+        return;
+      }
+      const url = `${window.BOOTH_ENV.SUPABASE_URL}/storage/v1/object/public/booth-assets/agent-${pairCode}.json?t=${Date.now()}`;
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error();
+        const hb = await res.json();
+        const online = Date.now() - Number(hb.seenAt || 0) < 25000;
+        pairPill.textContent = online ? `Pair ${pairCode} · Sedia` : `Pair ${pairCode} · Offline`;
+        pairPill.classList.toggle('ok', online);
+      } catch {
+        pairPill.textContent = `Pair ${pairCode} · Tunggu laptop`;
+        pairPill.classList.remove('ok');
+      }
+    }
 
     function loadImage(url) {
       return new Promise((resolve, reject) => {
@@ -208,14 +290,16 @@
         ? cfg.templates.find((t) => t.id === session?.templateId) || cfg.templates[0]
         : null;
 
-      // ?session=... sentiasa mula dengan Welcome Screen
-      const useWelcome = sessionId ? true : cfg.boothMode !== 'classic';
-
       return {
+        sessionId: session?.id || 'default',
         eventName: session?.name || cfg.eventName || 'Photobooth',
-        boothMode: useWelcome ? 'welcome' : 'classic',
+        boothMode: (sessionId ? true : cfg.boothMode !== 'classic') ? 'welcome' : 'classic',
         welcome: {
           imageUrl: '',
+          imgFit: 'fill',
+          imgX: 0,
+          imgY: 0,
+          imgScale: 1,
           btnText: 'Sentuh untuk Mula',
           btnBg: '#f4a7c8',
           btnColor: '#22121a',
@@ -236,6 +320,8 @@
       if (w.imageUrl) {
         welcomeBg.src = w.imageUrl;
         welcomeBg.style.display = 'block';
+        welcomeBg.style.objectFit = w.imgFit === 'contain' ? 'contain' : 'fill';
+        welcomeBg.style.transform = `translate(${w.imgX || 0}%, ${w.imgY || 0}%) scale(${w.imgScale || 1})`;
         welcomeFallback.style.display = 'none';
       } else {
         welcomeBg.style.display = 'none';
@@ -249,6 +335,13 @@
       welcomeBtn.style.color = w.btnColor || '#22121a';
       welcomeBtn.style.height = Math.round(58 * scale) + 'px';
       welcomeBtn.style.fontSize = Math.round(20 * scale) + 'px';
+    }
+
+    function setCopies(n) {
+      selectedCopies = Math.max(1, Math.min(3, Number(n) || 1));
+      document.querySelectorAll('[data-copies]').forEach((b) => {
+        b.classList.toggle('active', Number(b.dataset.copies) === selectedCopies);
+      });
     }
 
     function drawCover(ctx, src, dx, dy, dw, dh, mirror) {
@@ -350,14 +443,58 @@
       return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.94));
     }
 
+    async function publishSoftcopy(photoId, blob) {
+      qrBox.textContent = 'Jana QR...';
+      const path = `softcopy/${photoId}.jpg`;
+      const { error } = await sb.storage.from('booth-assets').upload(path, blob, {
+        contentType: 'image/jpeg',
+        upsert: true,
+      });
+      if (error) {
+        qrBox.textContent = 'QR gagal';
+        return;
+      }
+      const { data } = sb.storage.from('booth-assets').getPublicUrl(path);
+      qrBox.innerHTML = '';
+      new QRCode(qrBox, {
+        text: data.publicUrl,
+        width: 156,
+        height: 156,
+        correctLevel: QRCode.CorrectLevel.M,
+      });
+    }
+
+    function clearPreviewTimer() {
+      if (!previewTimerId) return;
+      clearInterval(previewTimerId);
+      previewTimerId = null;
+    }
+
+    function startPreviewTimer() {
+      clearPreviewTimer();
+      let left = 10;
+      previewTimer.textContent = `Tutup dalam ${left}s`;
+      previewTimerId = setInterval(() => {
+        left -= 1;
+        if (left <= 0) {
+          clearPreviewTimer();
+          resetToIdle(true);
+          return;
+        }
+        previewTimer.textContent = `Tutup dalam ${left}s`;
+      }, 1000);
+    }
+
     function resetToIdle(showWelcome) {
       runToken++;
+      clearPreviewTimer();
       ringWrap.style.display = 'none';
       cancelBtn.style.display = 'none';
       stripEl.style.display = 'none';
       resultView.style.display = 'none';
       const useWelcome = showWelcome && activeCfg?.boothMode === 'welcome';
       welcomeView.style.display = useWelcome ? 'block' : 'none';
+      pairPill.style.display = useWelcome ? 'block' : 'none';
       startBtn.style.display = useWelcome ? 'none' : 'block';
       if (cameraReady) setToast('');
     }
@@ -386,7 +523,9 @@
       const total = activeCfg.slots.length;
       const shots = [];
 
+      clearPreviewTimer();
       welcomeView.style.display = 'none';
+      pairPill.style.display = 'none';
       resultView.style.display = 'none';
       startBtn.style.display = 'none';
       cancelBtn.style.display = 'flex';
@@ -414,12 +553,16 @@
       setToast('Susun 4R...');
 
       finalBlob = await compose4R(shots);
+      currentPhotoId = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       if (resultImg.src) URL.revokeObjectURL(resultImg.src);
       resultImg.src = URL.createObjectURL(finalBlob);
 
+      setCopies(1);
       printBtn.disabled = false;
       resultView.style.display = 'flex';
       setToast('');
+      startPreviewTimer();
+      publishSoftcopy(currentPhotoId, finalBlob);
     }
 
     async function init() {
@@ -434,6 +577,9 @@
         startBtn.disabled = false;
         resetToIdle(true);
 
+        refreshPairStatus();
+        setInterval(refreshPairStatus, 10000);
+
         overlayImg = await loadImage(activeCfg.overlayUrl);
         await ensureCamera();
         if (cameraReady) setToast('');
@@ -441,6 +587,24 @@
         setToast(err.message);
       }
     }
+
+    document.querySelectorAll('[data-copies]').forEach((b) => {
+      b.onclick = () => setCopies(b.dataset.copies);
+    });
+
+    pairPill.onclick = () => {
+      pairInput.value = pairCode;
+      pairModal.style.display = 'flex';
+      pairInput.focus();
+    };
+    document.getElementById('closePairBtn').onclick = () => { pairModal.style.display = 'none'; };
+    document.getElementById('savePairBtn').onclick = () => {
+      pairCode = pairInput.value.replace(/\D/g, '').slice(0, 6);
+      if (pairCode) localStorage.setItem('callas_pair_code', pairCode);
+      else localStorage.removeItem('callas_pair_code');
+      pairModal.style.display = 'none';
+      refreshPairStatus();
+    };
 
     document.getElementById('secretEdit').onclick = () => {
       secretTaps++;
@@ -459,9 +623,11 @@
 
     printBtn.onclick = async () => {
       if (!finalBlob) return;
+      clearPreviewTimer();
       printBtn.disabled = true;
-      setToast('Hantar ke printer...');
-      const path = `pending/${Date.now()}-${Math.random().toString(36).slice(2, 6)}.jpg`;
+      setToast(`Hantar ${selectedCopies} keping...`);
+      const prefix = pairCode ? `pair-${pairCode}__` : '';
+      const path = `pending/${prefix}c${selectedCopies}__${currentPhotoId}.jpg`;
       const { error } = await sb.storage.from('print-queue').upload(path, finalBlob, {
         contentType: 'image/jpeg',
         upsert: false,
@@ -470,8 +636,8 @@
         printBtn.disabled = false;
         return setToast(error.message);
       }
-      setToast('Sedang print...');
-      await sleep(2200);
+      setToast(`Sedang print ${selectedCopies} keping...`);
+      await sleep(1800);
       resetToIdle(true);
     };
 
