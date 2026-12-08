@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Photobooth</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./config.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+    body { margin: 0; min-height: 100dvh; background: #181316; color: #fff; display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .app { width: 100%; max-width: 760px; text-align: center; }
+    h1 { margin: 0 0 12px; font-size: 22px; font-weight: 600; color: #f8d7e6; }
+    .cam-wrap { position: relative; width: 100%; aspect-ratio: 4 / 3; background: #000; border-radius: 18px; overflow: hidden; }
+    video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
+    .count { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 120px; font-weight: 800; text-shadow: 0 6px 28px rgba(0,0,0,0.7); pointer-events: none; }
+    .flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity 0.18s; }
+    .flash.on { opacity: 0.9; transition: none; }
+    .preview { max-height: 70dvh; max-width: 100%; border-radius: 12px; background: #fff; }
+    .row { display: flex; gap: 12px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+    button { padding: 14px 26px; border-radius: 999px; border: 0; font-size: 17px; font-weight: 700; cursor: pointer; background: #f4a7c8; color: #22131b; }
+    button.alt { background: #31262c; color: #fff; }
+    button:disabled { opacity: 0.45; cursor: default; }
+    .msg { margin-top: 10px; min-height: 22px; font-size: 15px; color: #f5d8e6; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1 id="title">Photobooth</h1>
+
+    <div id="shootView">
+      <div class="cam-wrap">
+        <video id="video" autoplay playsinline muted></video>
+        <div class="count" id="count"></div>
+        <div class="flash" id="flash"></div>
+      </div>
+      <div class="row">
+        <button id="startBtn" disabled>Mula (3 Foto)</button>
+      </div>
+    </div>
+
+    <div id="resultView" style="display:none;">
+      <img id="resultImg" class="preview" alt="Hasil 4R" />
+      <div class="row">
+        <button id="printBtn">Print</button>
+        <button id="retakeBtn" class="alt">Ambil Semula</button>
+      </div>
+    </div>
+
+    <div class="msg" id="msg">Memuatkan preset...</div>
+  </div>
+
+  <script>
+    const sb = supabase.createClient(window.BOOTH_ENV.SUPABASE_URL, window.BOOTH_ENV.SUPABASE_ANON_KEY);
+    const video = document.getElementById('video');
+    const countEl = document.getElementById('count');
+    const flashEl = document.getElementById('flash');
+    const msgEl = document.getElementById('msg');
+    const startBtn = document.getElementById('startBtn');
+    const printBtn = document.getElementById('printBtn');
+    const retakeBtn = document.getElementById('retakeBtn');
+    const shootView = document.getElementById('shootView');
+    const resultView = document.getElementById('resultView');
+    const resultImg = document.getElementById('resultImg');
+
+    let cfg = null;
+    let overlayImg = null;
+    let finalBlob = null;
+
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const setMsg = (t) => { msgEl.textContent = t; };
+
+    function loadImage(url) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error('Gagal muat frame PNG.'));
+        img.src = url + (url.includes('?') ? '&' : '?') + 't=' + Date.now();
+      });
+    }
+
+    function drawCover(ctx, src, dx, dy, dw, dh, mirror) {
+      const sw = src.videoWidth || src.width;
+      const sh = src.videoHeight || src.height;
+      const sRatio = sw / sh;
+      const dRatio = dw / dh;
+      let sx = 0, sy = 0, cw = sw, ch = sh;
+      if (sRatio > dRatio) {
+        cw = sh * dRatio;
+        sx = (sw - cw) / 2;
+      } else {
+        ch = sw / dRatio;
+        sy = (sh - ch) / 2;
+      }
+      ctx.save();
+      if (mirror) {
+        ctx.translate(dx + dw, dy);
+        ctx.scale(-1, 1);
+        ctx.drawImage(src, sx, sy, cw, ch, 0, 0, dw, dh);
+      } else {
+        ctx.drawImage(src, sx, sy, cw, ch, dx, dy, dw, dh);
+      }
+      ctx.restore();
+    }
+
+    function grabShot() {
+      const c = document.createElement('canvas');
+      c.width = video.videoWidth;
+      c.height = video.videoHeight;
+      drawCover(c.getContext('2d'), video, 0, 0, c.width, c.height, true);
+      return c;
+    }
+
+    async function compose4R(shots) {
+      const W = cfg.canvas?.w || 1200;
+      const H = cfg.canvas?.h || 1800;
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, W, H);
+
+      const offsets = cfg.mirrorHalfToRight ? [0, 600] : [0];
+      cfg.slots.forEach((slot, i) => {
+        const shot = shots[i];
+        if (!shot) return;
+        offsets.forEach((ox) => {
+          drawCover(ctx, shot, slot.x + ox, slot.y, slot.w, slot.h, false);
+        });
+      });
+
+      ctx.drawImage(overlayImg, 0, 0, W, H);
+      return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.94));
+    }
+
+    async function init() {
+      try {
+        const res = await fetch(`${window.BOOTH_ENV.SUPABASE_URL}/storage/v1/object/public/booth-assets/event-config.json?t=${Date.now()}`);
+        if (!res.ok) throw new Error('Preset belum ada.');
+        cfg = await res.json();
+        document.getElementById('title').textContent = cfg.eventName || 'Photobooth';
+        overlayImg = await loadImage(cfg.overlayUrl);
+
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user', width: { ideal: 1600 }, height: { ideal: 1200 } },
+          audio: false,
+        });
+        video.srcObject = stream;
+        await video.play();
+        startBtn.disabled = false;
+        setMsg('Sedia.');
+      } catch (err) {
+        setMsg(err.message);
+      }
+    }
+
+    startBtn.onclick = async () => {
+      startBtn.disabled = true;
+      const shots = [];
+      const total = cfg.slots.length;
+      const sec = cfg.countdownSec || 3;
+
+      for (let i = 0; i < total; i++) {
+        setMsg(`Foto ${i + 1} / ${total}`);
+        for (let n = sec; n >= 1; n--) {
+          countEl.textContent = n;
+          await sleep(1000);
+        }
+        countEl.textContent = '';
+        flashEl.classList.add('on');
+        shots.push(grabShot());
+        await sleep(120);
+        flashEl.classList.remove('on');
+        await sleep(350);
+      }
+
+      setMsg('Susun 4R...');
+      finalBlob = await compose4R(shots);
+      if (resultImg.src) URL.revokeObjectURL(resultImg.src);
+      resultImg.src = URL.createObjectURL(finalBlob);
+
+      shootView.style.display = 'none';
+      resultView.style.display = 'block';
+      printBtn.disabled = false;
+      startBtn.disabled = false;
+      setMsg('Semak, lepas itu tekan Print.');
+    };
+
+    printBtn.onclick = async () => {
+      if (!finalBlob) return;
+      printBtn.disabled = true;
+      setMsg('Hantar ke printer...');
+      const path = `pending/${Date.now()}-${Math.random().toString(36).slice(2, 6)}.jpg`;
+      const { error } = await sb.storage.from('print-queue').upload(path, finalBlob, {
+        contentType: 'image/jpeg',
+        upsert: false,
+      });
+      if (error) {
+        printBtn.disabled = false;
+        return setMsg(error.message);
+      }
+      setMsg('Masuk giliran print.');
+    };
+
+    retakeBtn.onclick = () => {
+      resultView.style.display = 'none';
+      shootView.style.display = 'block';
+      setMsg('Sedia.');
+    };
+
+    init();
+  </script>
+</body>
+</html>
