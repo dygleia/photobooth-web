@@ -51,7 +51,7 @@
     }
     .w-stage img {
       position: absolute; inset: 0; width: 100%; height: 100%;
-      object-fit: cover; cursor: grab; z-index: 2; transform-origin: center center;
+      object-fit: fill; cursor: grab; z-index: 2; transform-origin: center center;
     }
     .w-stage img:active { cursor: grabbing; }
     .w-btn {
@@ -66,12 +66,18 @@
       gap: 8px; margin-top: 8px; max-height: 210px; overflow-y: auto;
     }
     .gal-item {
-      border: 2px solid #eedce5; border-radius: 10px; padding: 3px;
+      position: relative; border: 2px solid #eedce5; border-radius: 10px; padding: 3px;
       background: #faf4f7; cursor: pointer; overflow: hidden;
     }
     .gal-item.selected { border-color: #8c2352; background: #fae6f0; }
     .gal-item img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: block; border-radius: 6px; }
     .gal-item.wide img { aspect-ratio: 4 / 3; }
+    .gal-del {
+      position: absolute; top: 5px; right: 5px; z-index: 2;
+      width: 22px; height: 22px; padding: 0; border-radius: 50%;
+      background: rgba(36, 25, 32, 0.85); color: #fff;
+      font-size: 14px; line-height: 1; display: flex; align-items: center; justify-content: center;
+    }
     .status { font-size: 13px; color: #8c2352; min-height: 20px; margin-bottom: 12px; }
     @media (max-width: 820px) {
       .app { grid-template-columns: 1fr; }
@@ -177,6 +183,7 @@
             <select id="tplSelect"></select>
             <div class="row" style="margin-top:8px;">
               <button class="alt" id="newTplBtn" type="button">+ Template Baru</button>
+              <button class="alt" id="delTplBtn" type="button">Padam Template</button>
             </div>
 
             <label>Nama Template</label>
@@ -188,7 +195,7 @@
             <label>Upload PNG Frame 4R (1200 × 1800)</label>
             <input id="frameFile" type="file" accept="image/png" />
 
-            <label>Frame 4R Tersimpan (klik untuk guna balik)</label>
+            <label>Frame 4R Tersimpan (klik pilih, × padam)</label>
             <div class="gallery" id="frameLibrary"></div>
 
             <div class="row" style="margin-top:10px;">
@@ -225,13 +232,19 @@
             <div class="row" style="margin-top:8px;">
               <button class="alt" id="toggleCamBtn" type="button">Uji Live Cam</button>
               <button class="alt" id="resetWelcomeImg" type="button">Reset Posisi</button>
-              <button class="alt" id="clearWelcomeImg" type="button">Buang</button>
+              <button class="alt" id="clearWelcomeImg" type="button">Kosongkan</button>
             </div>
+
+            <label>Padanan Frame</label>
+            <select id="wImgFit">
+              <option value="fill">Penuh (rapat 4 bucu)</option>
+              <option value="contain">Asal (tak herot)</option>
+            </select>
 
             <label>Zoom Frame (<span id="wImgScaleVal">100%</span>)</label>
             <input id="wImgScale" type="range" min="0.5" max="2" step="0.02" value="1" />
 
-            <label>Frame Welcome Tersimpan (klik untuk guna balik)</label>
+            <label>Frame Welcome Tersimpan (klik pilih, × padam)</label>
             <div class="gallery" id="welcomeLibrary"></div>
 
             <label>Teks Butang</label>
@@ -277,6 +290,7 @@
     ];
     const defaultWelcome = () => ({
       imageUrl: '',
+      imgFit: 'fill',
       imgX: 0,
       imgY: 0,
       imgScale: 1,
@@ -342,6 +356,35 @@
       renderLibraries();
     }
 
+    async function deleteAsset(kind, name, url) {
+      if (!confirm(`Padam ${name}?`)) return;
+      setStatus('Padam fail...');
+      const { error } = await sb.storage.from('booth-assets').remove([name]);
+      if (error) return setStatus(error.message);
+
+      let touched = false;
+      if (kind === 'frame') {
+        state.templates.forEach((t) => {
+          if (t.overlayUrl === url) {
+            t.overlayUrl = '';
+            touched = true;
+          }
+        });
+      } else if (state.welcome.imageUrl === url) {
+        state.welcome.imageUrl = '';
+        touched = true;
+      }
+
+      await refreshLibrary();
+      if (touched) {
+        await persistCloud('Frame dipadam.');
+      } else {
+        renderSlots();
+        renderWelcome();
+        setStatus('Frame dipadam.');
+      }
+    }
+
     function renderLibraries() {
       const tpl = getActiveTpl();
       const frameEl = document.getElementById('frameLibrary');
@@ -349,6 +392,7 @@
         ? library.frames.map((item) => `
             <div class="gal-item ${tpl?.overlayUrl === item.url ? 'selected' : ''}" data-use-frame="${item.url}" title="${item.name}">
               <img src="${item.url}" alt="" loading="lazy" />
+              <button class="gal-del" type="button" data-del-kind="frame" data-del-name="${item.name}" data-del-url="${item.url}" aria-label="Padam">×</button>
             </div>
           `).join('')
         : '<div class="muted">Belum ada frame tersimpan.</div>';
@@ -369,6 +413,7 @@
         ? library.welcomes.map((item) => `
             <div class="gal-item wide ${state.welcome.imageUrl === item.url ? 'selected' : ''}" data-use-welcome="${item.url}" title="${item.name}">
               <img src="${item.url}" alt="" loading="lazy" />
+              <button class="gal-del" type="button" data-del-kind="welcome" data-del-name="${item.name}" data-del-url="${item.url}" aria-label="Padam">×</button>
             </div>
           `).join('')
         : '<div class="muted">Belum ada frame welcome tersimpan.</div>';
@@ -379,6 +424,13 @@
           renderWelcome();
           renderLibraries();
           setStatus('Frame welcome dipilih. Seret kalau perlu, lepas itu simpan.');
+        };
+      });
+
+      document.querySelectorAll('[data-del-name]').forEach((btn) => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          deleteAsset(btn.dataset.delKind, btn.dataset.delName, btn.dataset.delUrl);
         };
       });
     }
@@ -466,10 +518,13 @@
       const w = state.welcome;
       const img = document.getElementById('wPreviewImg');
       const btn = document.getElementById('wDragBtn');
+      const fit = w.imgFit === 'contain' ? 'contain' : 'fill';
       img.src = w.imageUrl || '';
       img.style.display = w.imageUrl ? 'block' : 'none';
+      img.style.objectFit = fit;
       img.style.transform = `translate(${w.imgX || 0}%, ${w.imgY || 0}%) scale(${w.imgScale || 1})`;
 
+      document.getElementById('wImgFit').value = fit;
       document.getElementById('wImgScale').value = w.imgScale || 1;
       document.getElementById('wImgScaleVal').textContent = Math.round((w.imgScale || 1) * 100) + '%';
       document.getElementById('wBtnText').value = w.btnText;
@@ -494,6 +549,7 @@
       if (!tpl) return;
 
       overlayPreview.src = tpl.overlayUrl || '';
+      overlayPreview.style.display = tpl.overlayUrl ? 'block' : 'none';
       stage.querySelectorAll('.slot').forEach((el) => el.remove());
 
       tpl.slots.forEach((s, i) => {
@@ -669,6 +725,15 @@
       setStatus('Pilih frame tersimpan atau upload PNG 4R baru.');
     };
 
+    document.getElementById('delTplBtn').onclick = () => {
+      if (state.templates.length <= 1) return setStatus('Tinggal satu template — ganti gambarnya sahaja.');
+      const tpl = getActiveTpl();
+      if (!tpl || !confirm(`Padam template "${tpl.name}"?`)) return;
+      state.templates = state.templates.filter((t) => t.id !== tpl.id);
+      activeTplId = state.templates[0].id;
+      persistCloud('Template dipadam.');
+    };
+
     document.getElementById('frameFile').onchange = async (e) => {
       const file = e.target.files[0];
       const tpl = getActiveTpl();
@@ -757,6 +822,11 @@
       state.welcome.imageUrl = '';
       renderWelcome();
       renderLibraries();
+    };
+
+    document.getElementById('wImgFit').onchange = (e) => {
+      state.welcome.imgFit = e.target.value;
+      renderWelcome();
     };
 
     document.getElementById('wImgScale').oninput = (e) => {
