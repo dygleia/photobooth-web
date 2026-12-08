@@ -122,6 +122,9 @@
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, W, H);
 
+      // Frame dilukis dulu, foto duduk di atas
+      ctx.drawImage(overlayImg, 0, 0, W, H);
+
       const offsets = cfg.mirrorHalfToRight ? [0, 600] : [0];
       cfg.slots.forEach((slot, i) => {
         const shot = shots[i];
@@ -131,7 +134,6 @@
         });
       });
 
-      ctx.drawImage(overlayImg, 0, 0, W, H);
       return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.94));
     }
 
