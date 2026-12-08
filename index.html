@@ -2,73 +2,191 @@
 <html lang="ms">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>Photobooth</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="./config.js"></script>
   <style>
-    * { box-sizing: border-box; font-family: system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
-    body { margin: 0; min-height: 100dvh; background: #181316; color: #fff; display: flex; align-items: center; justify-content: center; padding: 16px; }
-    .app { width: 100%; max-width: 760px; text-align: center; }
-    h1 { margin: 0 0 12px; font-size: 22px; font-weight: 600; color: #f8d7e6; }
-    .cam-wrap { position: relative; width: 100%; aspect-ratio: 4 / 3; background: #000; border-radius: 18px; overflow: hidden; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; color: #fff; }
+
+    .stage { position: fixed; inset: 0; width: 100vw; height: 100dvh; background: #000; overflow: hidden; }
     video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
-    .count { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 120px; font-weight: 800; text-shadow: 0 6px 28px rgba(0,0,0,0.7); pointer-events: none; }
-    .flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity 0.18s; }
-    .flash.on { opacity: 0.9; transition: none; }
-    .preview { max-height: 70dvh; max-width: 100%; border-radius: 12px; background: #fff; }
-    .row { display: flex; gap: 12px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
-    button { padding: 14px 26px; border-radius: 999px; border: 0; font-size: 17px; font-weight: 700; cursor: pointer; background: #f4a7c8; color: #22131b; }
-    button.alt { background: #31262c; color: #fff; }
-    button:disabled { opacity: 0.45; cursor: default; }
-    .msg { margin-top: 10px; min-height: 22px; font-size: 15px; color: #f5d8e6; }
+
+    .close-btn {
+      position: fixed; top: max(16px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left));
+      z-index: 20; width: 46px; height: 46px; border-radius: 50%; border: 0;
+      background: rgba(0, 0, 0, 0.35); color: #fff; font-size: 24px; line-height: 1;
+      display: none; align-items: center; justify-content: center; cursor: pointer;
+    }
+
+    .ring-wrap {
+      position: fixed; left: 50%; top: 47%; transform: translate(-50%, -50%);
+      z-index: 15; width: 184px; height: 184px; display: none;
+      align-items: center; justify-content: center; pointer-events: none;
+    }
+    .ring-wrap svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+    .ring-bg { fill: rgba(20, 18, 16, 0.56); stroke: rgba(242, 214, 138, 0.25); stroke-width: 6; }
+    .ring-prog { fill: none; stroke: #f2d68a; stroke-width: 6; stroke-linecap: round; transition: stroke-dashoffset 0.1s linear; }
+    .ring-num { position: relative; font-size: 86px; font-weight: 800; color: #f2d68a; line-height: 1; }
+
+    .flash { position: fixed; inset: 0; z-index: 25; background: #fff; opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+    .flash.on { opacity: 0.92; transition: none; }
+
+    .tap-start {
+      position: fixed; left: 50%; bottom: max(38px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+      z-index: 18; padding: 18px 42px; border-radius: 999px; border: 2px solid rgba(255,255,255,0.45);
+      background: rgba(24, 16, 20, 0.72); backdrop-filter: blur(10px);
+      color: #fff; font-size: 20px; font-weight: 700; letter-spacing: 0.3px; cursor: pointer;
+      display: none;
+    }
+    .tap-start:disabled { opacity: 0.45; cursor: default; }
+
+    .strip {
+      position: fixed; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+      z-index: 18; display: none; gap: 10px; padding: 8px;
+    }
+    .thumb {
+      width: min(22vw, 152px); aspect-ratio: 1 / 1; position: relative; overflow: hidden;
+      background: rgba(110, 110, 115, 0.48); backdrop-filter: blur(4px);
+      border: 1.5px solid rgba(255, 255, 255, 0.32); border-radius: 4px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 28px; font-weight: 500; color: rgba(255, 255, 255, 0.78);
+    }
+    .thumb.active { border-color: #f2d68a; box-shadow: 0 0 0 2px rgba(242, 214, 138, 0.35); }
+    .thumb.filled { border: 3px solid #fff; background: #000; }
+    .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+    .welcome {
+      position: fixed; inset: 0; z-index: 30;
+      background: transparent;
+      display: block; overflow: hidden;
+    }
+    .welcome-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; display: none; }
+    .welcome-fallback {
+      position: relative; z-index: 1; height: 100%;
+      display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+      text-align: center; padding: max(36px, env(safe-area-inset-top)) 24px 0;
+    }
+    .welcome-fallback h1 {
+      margin: 0 0 6px; font-size: clamp(28px, 5vw, 46px); color: #fff;
+      text-shadow: 0 4px 18px rgba(0,0,0,0.65);
+    }
+    .welcome-fallback p {
+      margin: 0; color: #f8e4ee; font-size: 16px;
+      text-shadow: 0 2px 12px rgba(0,0,0,0.65);
+    }
+    .welcome-start {
+      position: absolute; z-index: 3; left: 50%; top: 78%; transform: translate(-50%, -50%);
+      height: 58px; font-size: 20px; background: #f4a7c8; color: #22121a;
+      border: 0; border-radius: 999px; font-weight: 800; cursor: pointer;
+      padding: 0 32px; white-space: nowrap;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.32);
+    }
+    .welcome-start:disabled { opacity: 0.5; cursor: default; }
+    .secret-edit {
+      position: absolute; top: 0; right: 0; z-index: 4;
+      width: 84px; height: 84px; background: transparent; border: 0;
+    }
+
+    .result {
+      position: fixed; inset: 0; z-index: 35; background: rgba(14, 10, 13, 0.96);
+      display: none; flex-direction: column; align-items: center; justify-content: center;
+      padding: 20px; gap: 16px;
+    }
+    .result img { max-height: 74dvh; max-width: 92vw; border-radius: 10px; background: #fff; }
+    .result-actions { display: flex; gap: 12px; }
+    .result-actions button {
+      padding: 15px 34px; border-radius: 999px; border: 0;
+      font-size: 18px; font-weight: 700; cursor: pointer; background: #f4a7c8; color: #22121a;
+    }
+    .result-actions button.alt { background: #2f2329; color: #fff; }
+    .result-actions button:disabled { opacity: 0.45; cursor: default; }
+
+    .toast {
+      position: fixed; top: max(18px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+      z-index: 40; padding: 8px 16px; border-radius: 999px;
+      background: rgba(0, 0, 0, 0.55); color: #f8e4ee; font-size: 14px;
+      pointer-events: none; transition: opacity 0.2s;
+    }
+    .toast:empty { opacity: 0; }
   </style>
 </head>
 <body>
-  <div class="app">
-    <h1 id="title">Photobooth</h1>
-
-    <div id="shootView">
-      <div class="cam-wrap">
-        <video id="video" autoplay playsinline muted></video>
-        <div class="count" id="count"></div>
-        <div class="flash" id="flash"></div>
-      </div>
-      <div class="row">
-        <button id="startBtn" disabled>Mula (3 Foto)</button>
-      </div>
-    </div>
-
-    <div id="resultView" style="display:none;">
-      <img id="resultImg" class="preview" alt="Hasil 4R" />
-      <div class="row">
-        <button id="printBtn">Print</button>
-        <button id="retakeBtn" class="alt">Ambil Semula</button>
-      </div>
-    </div>
-
-    <div class="msg" id="msg">Memuatkan preset...</div>
+  <div class="stage">
+    <video id="video" autoplay playsinline muted></video>
   </div>
+
+  <button class="close-btn" id="cancelBtn" aria-label="Batal">✕</button>
+
+  <div class="ring-wrap" id="ringWrap">
+    <svg viewBox="0 0 184 184">
+      <circle class="ring-bg" cx="92" cy="92" r="84" />
+      <circle class="ring-prog" id="ringProg" cx="92" cy="92" r="84" />
+    </svg>
+    <div class="ring-num" id="ringNum"></div>
+  </div>
+
+  <div class="flash" id="flash"></div>
+
+  <button class="tap-start" id="startBtn" disabled>Sentuh untuk Mula</button>
+  <div class="strip" id="strip"></div>
+
+  <div class="welcome" id="welcomeView">
+    <img class="welcome-bg" id="welcomeBg" alt="" />
+    <div class="welcome-fallback" id="welcomeFallback">
+      <h1 id="welcomeTitle">Photobooth</h1>
+      <p>3 pose · cetak 2 jalur 2R</p>
+    </div>
+    <button class="welcome-start" id="welcomeBtn" disabled>Sentuh untuk Mula</button>
+    <button class="secret-edit" id="secretEdit" aria-label="Edit Frame"></button>
+  </div>
+
+  <div class="result" id="resultView">
+    <img id="resultImg" alt="Hasil 4R" />
+    <div class="result-actions">
+      <button id="printBtn">Print</button>
+      <button id="retakeBtn" class="alt">Ambil Semula</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">Memuatkan...</div>
 
   <script>
     const sb = supabase.createClient(window.BOOTH_ENV.SUPABASE_URL, window.BOOTH_ENV.SUPABASE_ANON_KEY);
     const video = document.getElementById('video');
-    const countEl = document.getElementById('count');
-    const flashEl = document.getElementById('flash');
-    const msgEl = document.getElementById('msg');
     const startBtn = document.getElementById('startBtn');
-    const printBtn = document.getElementById('printBtn');
-    const retakeBtn = document.getElementById('retakeBtn');
-    const shootView = document.getElementById('shootView');
+    const cancelBtn = document.getElementById('cancelBtn');
+    const stripEl = document.getElementById('strip');
+    const ringWrap = document.getElementById('ringWrap');
+    const ringProg = document.getElementById('ringProg');
+    const ringNum = document.getElementById('ringNum');
+    const flashEl = document.getElementById('flash');
+    const welcomeView = document.getElementById('welcomeView');
+    const welcomeBg = document.getElementById('welcomeBg');
+    const welcomeFallback = document.getElementById('welcomeFallback');
+    const welcomeTitle = document.getElementById('welcomeTitle');
+    const welcomeBtn = document.getElementById('welcomeBtn');
     const resultView = document.getElementById('resultView');
     const resultImg = document.getElementById('resultImg');
+    const printBtn = document.getElementById('printBtn');
+    const retakeBtn = document.getElementById('retakeBtn');
+    const toastEl = document.getElementById('toast');
 
-    let cfg = null;
+    const CIRC = 2 * Math.PI * 84;
+    ringProg.style.strokeDasharray = CIRC;
+    ringProg.style.strokeDashoffset = 0;
+
+    let activeCfg = null;
     let overlayImg = null;
     let finalBlob = null;
+    let runToken = 0;
+    let cameraReady = false;
+    let secretTaps = 0;
+    let secretTimer = null;
 
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    const setMsg = (t) => { msgEl.textContent = t; };
+    const setToast = (t) => { toastEl.textContent = t || ''; };
 
     function loadImage(url) {
       return new Promise((resolve, reject) => {
@@ -78,6 +196,59 @@
         img.onerror = () => reject(new Error('Gagal muat frame PNG.'));
         img.src = url + (url.includes('?') ? '&' : '?') + 't=' + Date.now();
       });
+    }
+
+    function resolvePreset(cfg) {
+      const params = new URLSearchParams(location.search);
+      const sessionId = params.get('session');
+      const session = Array.isArray(cfg.sessions)
+        ? cfg.sessions.find((s) => s.id === sessionId) || cfg.sessions[0]
+        : null;
+      const tpl = Array.isArray(cfg.templates)
+        ? cfg.templates.find((t) => t.id === session?.templateId) || cfg.templates[0]
+        : null;
+
+      // ?session=... sentiasa mula dengan Welcome Screen
+      const useWelcome = sessionId ? true : cfg.boothMode !== 'classic';
+
+      return {
+        eventName: session?.name || cfg.eventName || 'Photobooth',
+        boothMode: useWelcome ? 'welcome' : 'classic',
+        welcome: {
+          imageUrl: '',
+          btnText: 'Sentuh untuk Mula',
+          btnBg: '#f4a7c8',
+          btnColor: '#22121a',
+          btnX: 50,
+          btnY: 78,
+          btnScale: 1,
+          ...(cfg.welcome || {}),
+        },
+        countdownSec: Number(cfg.countdownSec) || 3,
+        canvas: cfg.canvas || { w: 1200, h: 1800 },
+        mirrorHalfToRight: cfg.mirrorHalfToRight !== false,
+        overlayUrl: tpl?.overlayUrl || cfg.overlayUrl,
+        slots: tpl?.slots || cfg.slots,
+      };
+    }
+
+    function applyWelcomeStyle(w) {
+      if (w.imageUrl) {
+        welcomeBg.src = w.imageUrl;
+        welcomeBg.style.display = 'block';
+        welcomeFallback.style.display = 'none';
+      } else {
+        welcomeBg.style.display = 'none';
+        welcomeFallback.style.display = 'flex';
+      }
+      const scale = Number(w.btnScale) || 1;
+      welcomeBtn.textContent = w.btnText || 'Mula';
+      welcomeBtn.style.left = (w.btnX ?? 50) + '%';
+      welcomeBtn.style.top = (w.btnY ?? 78) + '%';
+      welcomeBtn.style.background = w.btnBg || '#f4a7c8';
+      welcomeBtn.style.color = w.btnColor || '#22121a';
+      welcomeBtn.style.height = Math.round(58 * scale) + 'px';
+      welcomeBtn.style.fontSize = Math.round(20 * scale) + 'px';
     }
 
     function drawCover(ctx, src, dx, dy, dw, dh, mirror) {
@@ -112,9 +283,52 @@
       return c;
     }
 
+    function buildStrip(total) {
+      stripEl.innerHTML = '';
+      for (let i = 0; i < total; i++) {
+        const box = document.createElement('div');
+        box.className = 'thumb';
+        box.textContent = i + 1;
+        stripEl.appendChild(box);
+      }
+    }
+
+    function fillThumb(idx, canvas) {
+      const box = stripEl.children[idx];
+      if (!box) return;
+      box.classList.remove('active');
+      box.classList.add('filled');
+      box.textContent = '';
+      const img = document.createElement('img');
+      img.src = canvas.toDataURL('image/jpeg', 0.8);
+      box.appendChild(img);
+    }
+
+    async function runCountdown(sec, token) {
+      ringWrap.style.display = 'flex';
+      const totalMs = sec * 1000;
+      const start = performance.now();
+
+      while (true) {
+        if (token !== runToken) {
+          ringWrap.style.display = 'none';
+          return false;
+        }
+        const elapsed = performance.now() - start;
+        const leftMs = Math.max(0, totalMs - elapsed);
+        ringNum.textContent = Math.max(1, Math.ceil(leftMs / 1000));
+        ringProg.style.strokeDashoffset = CIRC * (1 - leftMs / totalMs);
+        if (leftMs <= 0) break;
+        await sleep(40);
+      }
+
+      ringWrap.style.display = 'none';
+      return true;
+    }
+
     async function compose4R(shots) {
-      const W = cfg.canvas?.w || 1200;
-      const H = cfg.canvas?.h || 1800;
+      const W = activeCfg.canvas.w || 1200;
+      const H = activeCfg.canvas.h || 1800;
       const canvas = document.createElement('canvas');
       canvas.width = W;
       canvas.height = H;
@@ -122,11 +336,10 @@
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, W, H);
 
-      // Frame dilukis dulu, foto duduk di atas
       ctx.drawImage(overlayImg, 0, 0, W, H);
 
-      const offsets = cfg.mirrorHalfToRight ? [0, 600] : [0];
-      cfg.slots.forEach((slot, i) => {
+      const offsets = activeCfg.mirrorHalfToRight ? [0, 600] : [0];
+      activeCfg.slots.forEach((slot, i) => {
         const shot = shots[i];
         if (!shot) return;
         offsets.forEach((ox) => {
@@ -137,63 +350,117 @@
       return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.94));
     }
 
-    async function init() {
-      try {
-        const res = await fetch(`${window.BOOTH_ENV.SUPABASE_URL}/storage/v1/object/public/booth-assets/event-config.json?t=${Date.now()}`);
-        if (!res.ok) throw new Error('Preset belum ada.');
-        cfg = await res.json();
-        document.getElementById('title').textContent = cfg.eventName || 'Photobooth';
-        overlayImg = await loadImage(cfg.overlayUrl);
+    function resetToIdle(showWelcome) {
+      runToken++;
+      ringWrap.style.display = 'none';
+      cancelBtn.style.display = 'none';
+      stripEl.style.display = 'none';
+      resultView.style.display = 'none';
+      const useWelcome = showWelcome && activeCfg?.boothMode === 'welcome';
+      welcomeView.style.display = useWelcome ? 'block' : 'none';
+      startBtn.style.display = useWelcome ? 'none' : 'block';
+      if (cameraReady) setToast('');
+    }
 
+    async function ensureCamera() {
+      if (cameraReady) return true;
+      try {
         const stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: 'user', width: { ideal: 1600 }, height: { ideal: 1200 } },
           audio: false,
         });
         video.srcObject = stream;
         await video.play();
-        startBtn.disabled = false;
-        setMsg('Sedia.');
+        cameraReady = true;
+        return true;
       } catch (err) {
-        setMsg(err.message);
+        setToast(err.message);
+        return false;
       }
     }
 
-    startBtn.onclick = async () => {
-      startBtn.disabled = true;
+    async function startSession() {
+      if (!(await ensureCamera())) return;
+      if (!overlayImg) overlayImg = await loadImage(activeCfg.overlayUrl);
+      const token = ++runToken;
+      const total = activeCfg.slots.length;
       const shots = [];
-      const total = cfg.slots.length;
-      const sec = cfg.countdownSec || 3;
+
+      welcomeView.style.display = 'none';
+      resultView.style.display = 'none';
+      startBtn.style.display = 'none';
+      cancelBtn.style.display = 'flex';
+      stripEl.style.display = 'flex';
+      buildStrip(total);
+      setToast('');
 
       for (let i = 0; i < total; i++) {
-        setMsg(`Foto ${i + 1} / ${total}`);
-        for (let n = sec; n >= 1; n--) {
-          countEl.textContent = n;
-          await sleep(1000);
-        }
-        countEl.textContent = '';
+        stripEl.children[i]?.classList.add('active');
+        const ok = await runCountdown(activeCfg.countdownSec, token);
+        if (!ok) return;
+
         flashEl.classList.add('on');
-        shots.push(grabShot());
+        const shot = grabShot();
+        shots.push(shot);
+        fillThumb(i, shot);
         await sleep(120);
         flashEl.classList.remove('on');
-        await sleep(350);
+        await sleep(450);
       }
 
-      setMsg('Susun 4R...');
+      if (token !== runToken) return;
+      cancelBtn.style.display = 'none';
+      stripEl.style.display = 'none';
+      setToast('Susun 4R...');
+
       finalBlob = await compose4R(shots);
       if (resultImg.src) URL.revokeObjectURL(resultImg.src);
       resultImg.src = URL.createObjectURL(finalBlob);
 
-      shootView.style.display = 'none';
-      resultView.style.display = 'block';
       printBtn.disabled = false;
-      startBtn.disabled = false;
-      setMsg('Semak, lepas itu tekan Print.');
+      resultView.style.display = 'flex';
+      setToast('');
+    }
+
+    async function init() {
+      try {
+        const res = await fetch(`${window.BOOTH_ENV.SUPABASE_URL}/storage/v1/object/public/booth-assets/event-config.json?t=${Date.now()}`);
+        if (!res.ok) throw new Error('Preset belum ada.');
+        activeCfg = resolvePreset(await res.json());
+        document.title = activeCfg.eventName;
+        welcomeTitle.textContent = activeCfg.eventName;
+        applyWelcomeStyle(activeCfg.welcome);
+        welcomeBtn.disabled = false;
+        startBtn.disabled = false;
+        resetToIdle(true);
+
+        overlayImg = await loadImage(activeCfg.overlayUrl);
+        await ensureCamera();
+        if (cameraReady) setToast('');
+      } catch (err) {
+        setToast(err.message);
+      }
+    }
+
+    document.getElementById('secretEdit').onclick = () => {
+      secretTaps++;
+      clearTimeout(secretTimer);
+      secretTimer = setTimeout(() => { secretTaps = 0; }, 1200);
+      if (secretTaps >= 3) {
+        secretTaps = 0;
+        location.href = './admin.html#template';
+      }
     };
+
+    startBtn.onclick = startSession;
+    welcomeBtn.onclick = startSession;
+    cancelBtn.onclick = () => resetToIdle(true);
+    retakeBtn.onclick = startSession;
 
     printBtn.onclick = async () => {
       if (!finalBlob) return;
       printBtn.disabled = true;
-      setMsg('Hantar ke printer...');
+      setToast('Hantar ke printer...');
       const path = `pending/${Date.now()}-${Math.random().toString(36).slice(2, 6)}.jpg`;
       const { error } = await sb.storage.from('print-queue').upload(path, finalBlob, {
         contentType: 'image/jpeg',
@@ -201,15 +468,11 @@
       });
       if (error) {
         printBtn.disabled = false;
-        return setMsg(error.message);
+        return setToast(error.message);
       }
-      setMsg('Masuk giliran print.');
-    };
-
-    retakeBtn.onclick = () => {
-      resultView.style.display = 'none';
-      shootView.style.display = 'block';
-      setMsg('Sedia.');
+      setToast('Sedang print...');
+      await sleep(2200);
+      resetToIdle(true);
     };
 
     init();
