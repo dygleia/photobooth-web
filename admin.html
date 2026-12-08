@@ -2,619 +2,468 @@
 <html lang="ms">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Booth Dashboard</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Photobooth</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="./config.js"></script>
   <style>
-    * { box-sizing: border-box; font-family: system-ui, sans-serif; }
-    body { margin: 0; background: #fdf7fa; color: #241920; }
-    .login-wrap { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 20px; }
-    .app { min-height: 100dvh; display: grid; grid-template-columns: 230px 1fr; }
-    aside { background: #fff; border-right: 1px solid #eedce5; padding: 18px 14px; display: flex; flex-direction: column; gap: 6px; }
-    .brand { font-weight: 800; font-size: 16px; padding: 6px 10px 14px; color: #8c2352; }
-    .nav { text-align: left; background: transparent; color: #47353f; border: 0; padding: 10px 12px; border-radius: 10px; font-weight: 600; cursor: pointer; margin: 0; }
-    .nav.active { background: #fae6f0; color: #8c2352; }
-    .spacer { flex: 1; }
-    main { padding: 24px; max-width: 1120px; width: 100%; }
-    h1 { margin: 0 0 4px; font-size: 24px; }
-    .sub { margin: 0 0 18px; color: #6d5864; font-size: 14px; }
-    .card { background: #fff; border: 1px solid #eedce5; border-radius: 14px; padding: 16px; margin-bottom: 16px; }
-    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; }
-    .stat-num { font-size: 28px; font-weight: 800; margin-top: 4px; }
-    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    .grid2 { display: grid; grid-template-columns: 330px 1fr; gap: 18px; align-items: start; }
-    label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
-    input, select { width: 100%; padding: 9px 11px; border-radius: 9px; border: 1px solid #dcc7d2; font-size: 14px; background: #fff; }
-    input[type="color"] { height: 40px; padding: 4px; }
-    button, a.btn { padding: 9px 14px; border-radius: 10px; border: 0; font-size: 14px; font-weight: 600; cursor: pointer; background: #241920; color: #fff; text-decoration: none; display: inline-block; }
-    button.alt, a.btn.alt { background: #f5e6ee; color: #241920; }
-    button.active-pill { background: #8c2352; color: #fff; }
-    .item { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid #f2e4eb; }
-    .item:first-child { border-top: 0; padding-top: 0; }
-    .muted { font-size: 12px; color: #755f6b; }
-    .stage { position: relative; width: 400px; height: 600px; background: #eee; overflow: hidden; user-select: none; touch-action: none; border: 1px solid #dcc7d2; }
-    .stage::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; border-left: 1px dashed rgba(0,0,0,0.35); pointer-events: none; z-index: 6; }
-    .stage img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
-    .slot { position: absolute; border: 2px dashed #e11d74; background: rgba(225, 29, 116, 0.18); cursor: move; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #880e4f; z-index: 5; }
-    .slot.active { border-style: solid; background: rgba(225, 29, 116, 0.28); }
-    .handle { position: absolute; right: -6px; bottom: -6px; width: 14px; height: 14px; background: #e11d74; border-radius: 50%; cursor: nwse-resize; }
-    .w-stage {
-      position: relative; width: 100%; max-width: 640px; aspect-ratio: 4 / 3;
-      border-radius: 14px; overflow: hidden; border: 1px solid #dcc7d2;
-      background: radial-gradient(circle at top, #3b2030, #160e13 70%);
-      user-select: none; touch-action: none;
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; color: #fff; }
+
+    .stage { position: fixed; inset: 0; width: 100vw; height: 100dvh; background: #000; overflow: hidden; }
+    video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
+
+    .close-btn {
+      position: fixed; top: max(16px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left));
+      z-index: 20; width: 46px; height: 46px; border-radius: 50%; border: 0;
+      background: rgba(0, 0, 0, 0.35); color: #fff; font-size: 24px; line-height: 1;
+      display: none; align-items: center; justify-content: center; cursor: pointer;
     }
-    .w-stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
-    .w-btn {
-      position: absolute; transform: translate(-50%, -50%);
-      border-radius: 999px; font-weight: 800; cursor: move;
+
+    .ring-wrap {
+      position: fixed; left: 50%; top: 47%; transform: translate(-50%, -50%);
+      z-index: 15; width: 184px; height: 184px; display: none;
+      align-items: center; justify-content: center; pointer-events: none;
+    }
+    .ring-wrap svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+    .ring-bg { fill: rgba(20, 18, 16, 0.56); stroke: rgba(242, 214, 138, 0.25); stroke-width: 6; }
+    .ring-prog { fill: none; stroke: #f2d68a; stroke-width: 6; stroke-linecap: round; transition: stroke-dashoffset 0.1s linear; }
+    .ring-num { position: relative; font-size: 86px; font-weight: 800; color: #f2d68a; line-height: 1; }
+
+    .flash { position: fixed; inset: 0; z-index: 25; background: #fff; opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+    .flash.on { opacity: 0.92; transition: none; }
+
+    .tap-start {
+      position: fixed; left: 50%; bottom: max(38px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+      z-index: 18; padding: 18px 42px; border-radius: 999px; border: 2px solid rgba(255,255,255,0.45);
+      background: rgba(24, 16, 20, 0.72); backdrop-filter: blur(10px);
+      color: #fff; font-size: 20px; font-weight: 700; letter-spacing: 0.3px; cursor: pointer;
+      display: none;
+    }
+    .tap-start:disabled { opacity: 0.45; cursor: default; }
+
+    .strip {
+      position: fixed; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+      z-index: 18; display: none; gap: 10px; padding: 8px;
+    }
+    .thumb {
+      width: min(22vw, 152px); aspect-ratio: 1 / 1; position: relative; overflow: hidden;
+      background: rgba(110, 110, 115, 0.48); backdrop-filter: blur(4px);
+      border: 1.5px solid rgba(255, 255, 255, 0.32); border-radius: 4px;
       display: flex; align-items: center; justify-content: center;
-      padding: 0 24px; white-space: nowrap;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.28);
+      font-size: 28px; font-weight: 500; color: rgba(255, 255, 255, 0.78);
     }
-    .status { font-size: 13px; color: #8c2352; min-height: 20px; margin-bottom: 12px; }
-    @media (max-width: 820px) {
-      .app { grid-template-columns: 1fr; }
-      aside { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid #eedce5; }
-      .grid2, .stats { grid-template-columns: 1fr; }
+    .thumb.active { border-color: #f2d68a; box-shadow: 0 0 0 2px rgba(242, 214, 138, 0.35); }
+    .thumb.filled { border: 3px solid #fff; background: #000; }
+    .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+    .welcome {
+      position: fixed; inset: 0; z-index: 30;
+      background: radial-gradient(circle at top, #3b2030, #160e13 70%);
+      display: none; overflow: hidden;
     }
+    .welcome-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+    .welcome-fallback {
+      position: relative; z-index: 1; height: 100%;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 28px 28px 140px;
+    }
+    .welcome-fallback h1 { margin: 0 0 8px; font-size: clamp(28px, 5vw, 48px); color: #fde8f2; }
+    .welcome-fallback p { margin: 0; color: #dfc2d0; font-size: 17px; }
+    .welcome-start {
+      position: absolute; z-index: 3; transform: translate(-50%, -50%);
+      border: 0; border-radius: 999px; font-weight: 800; cursor: pointer;
+      padding: 0 32px; white-space: nowrap;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.32);
+    }
+    .welcome-start:disabled { opacity: 0.5; cursor: default; }
+    .secret-edit {
+      position: absolute; top: 0; right: 0; z-index: 4;
+      width: 84px; height: 84px; background: transparent; border: 0;
+    }
+
+    .result {
+      position: fixed; inset: 0; z-index: 35; background: rgba(14, 10, 13, 0.96);
+      display: none; flex-direction: column; align-items: center; justify-content: center;
+      padding: 20px; gap: 16px;
+    }
+    .result img { max-height: 74dvh; max-width: 92vw; border-radius: 10px; background: #fff; }
+    .result-actions { display: flex; gap: 12px; }
+    .result-actions button {
+      padding: 15px 34px; border-radius: 999px; border: 0;
+      font-size: 18px; font-weight: 700; cursor: pointer; background: #f4a7c8; color: #22121a;
+    }
+    .result-actions button.alt { background: #2f2329; color: #fff; }
+    .result-actions button:disabled { opacity: 0.45; cursor: default; }
+
+    .toast {
+      position: fixed; top: max(18px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+      z-index: 40; padding: 8px 16px; border-radius: 999px;
+      background: rgba(0, 0, 0, 0.55); color: #f8e4ee; font-size: 14px;
+      pointer-events: none; transition: opacity 0.2s;
+    }
+    .toast:empty { opacity: 0; }
   </style>
 </head>
 <body>
-  <div id="loginView" class="login-wrap">
-    <div class="card" style="width:100%;max-width:360px;">
-      <h1 style="font-size:20px;">Booth Dashboard</h1>
-      <p class="sub">Log masuk admin untuk urus sesi & template.</p>
-      <label>Email Admin</label>
-      <input id="email" type="email" autocomplete="username" />
-      <label>Kata Laluan</label>
-      <input id="password" type="password" autocomplete="current-password" />
-      <div class="row" style="margin-top:12px;">
-        <button id="loginBtn" style="width:100%;">Login</button>
-      </div>
-      <div class="status" id="loginMsg" style="margin-top:10px;margin-bottom:0;"></div>
+  <div class="stage">
+    <video id="video" autoplay playsinline muted></video>
+  </div>
+
+  <button class="close-btn" id="cancelBtn" aria-label="Batal">✕</button>
+
+  <div class="ring-wrap" id="ringWrap">
+    <svg viewBox="0 0 184 184">
+      <circle class="ring-bg" cx="92" cy="92" r="84" />
+      <circle class="ring-prog" id="ringProg" cx="92" cy="92" r="84" />
+    </svg>
+    <div class="ring-num" id="ringNum"></div>
+  </div>
+
+  <div class="flash" id="flash"></div>
+
+  <button class="tap-start" id="startBtn" disabled>Sentuh untuk Mula</button>
+  <div class="strip" id="strip"></div>
+
+  <div class="welcome" id="welcomeView">
+    <img class="welcome-bg" id="welcomeBg" alt="" />
+    <div class="welcome-fallback" id="welcomeFallback">
+      <h1 id="welcomeTitle">Photobooth</h1>
+      <p>3 pose · cetak 2 jalur 2R</p>
+    </div>
+    <button class="welcome-start" id="welcomeBtn" disabled>Sentuh untuk Mula</button>
+    <button class="secret-edit" id="secretEdit" aria-label="Edit Frame"></button>
+  </div>
+
+  <div class="result" id="resultView">
+    <img id="resultImg" alt="Hasil 4R" />
+    <div class="result-actions">
+      <button id="printBtn">Print</button>
+      <button id="retakeBtn" class="alt">Ambil Semula</button>
     </div>
   </div>
 
-  <div id="appView" class="app" style="display:none;">
-    <aside>
-      <div class="brand">Callas Booth</div>
-      <button class="nav active" data-tab="ringkasan">Ringkasan</button>
-      <button class="nav" data-tab="sesi">Sesi</button>
-      <button class="nav" data-tab="template">Template</button>
-      <button class="nav" data-tab="welcome">Welcome Screen</button>
-      <div class="spacer"></div>
-      <div class="muted" id="userEmail" style="padding:0 8px 6px;word-break:break-all;"></div>
-      <button class="alt" id="logoutBtn">Logout</button>
-    </aside>
-
-    <main>
-      <div class="status" id="status"></div>
-
-      <section id="tab-ringkasan">
-        <h1>Ringkasan booth</h1>
-        <p class="sub">Urus sesi, template 4R, dan mod skrin dari satu tempat.</p>
-
-        <div class="card">
-          <div style="font-weight:700;margin-bottom:4px;">Mode booth</div>
-          <div class="muted" style="margin-bottom:10px;">Classic terus masuk kamera. Welcome Screen tunjuk poster mula dulu.</div>
-          <div class="row">
-            <button class="alt" id="modeClassic">Classic</button>
-            <button class="alt" id="modeWelcome">Welcome Screen</button>
-            <button class="alt" data-jump="welcome">Edit Welcome Screen</button>
-            <button class="alt" id="syncBtn">Sinkronkan</button>
-          </div>
-          <div class="muted" id="syncInfo" style="margin-top:10px;"></div>
-        </div>
-
-        <div class="stats">
-          <div class="card"><div class="muted">Sesi</div><div class="stat-num" id="statSessions">0</div></div>
-          <div class="card"><div class="muted">Foto (Print Queue)</div><div class="stat-num" id="statPhotos">0</div></div>
-          <div class="card"><div class="muted">Template</div><div class="stat-num" id="statTemplates">0</div></div>
-        </div>
-
-        <div class="card">
-          <div class="row" style="justify-content:space-between;margin-bottom:10px;">
-            <strong>Sesi terbaru</strong>
-            <button class="alt" data-jump="sesi">Lihat semua</button>
-          </div>
-          <div id="recentSessions"></div>
-        </div>
-
-        <div class="card">
-          <div class="row" style="justify-content:space-between;">
-            <div>
-              <strong>Template booth</strong>
-              <div class="muted">Upload frame 4R (1200 × 1800) dan susun 3 kotak foto.</div>
-            </div>
-            <button class="alt" data-jump="template">Kelola template</button>
-          </div>
-        </div>
-      </section>
-
-      <section id="tab-sesi" style="display:none;">
-        <h1>Sesi</h1>
-        <p class="sub">Setiap event ada link booth sendiri supaya tak bercampur.</p>
-
-        <div class="card">
-          <div class="row">
-            <input id="newSessionName" placeholder="Contoh: MYY COLLECTORS MARKET 2.0" style="flex:2;min-width:220px;" />
-            <select id="newSessionTpl" style="flex:1;min-width:180px;"></select>
-            <button id="createSessionBtn">Buat sesi</button>
-          </div>
-        </div>
-
-        <div class="card" id="sessionList"></div>
-      </section>
-
-      <section id="tab-template" style="display:none;">
-        <h1>Template</h1>
-        <p class="sub">Susun kotak di jalur kiri; jalur kanan ikut automatik.</p>
-
-        <div class="grid2">
-          <div class="card">
-            <label>Pilih Template</label>
-            <select id="tplSelect"></select>
-            <div class="row" style="margin-top:8px;">
-              <button class="alt" id="newTplBtn" type="button">+ Template Baru</button>
-            </div>
-
-            <label>Nama Template</label>
-            <input id="tplName" value="Frame 4R" />
-
-            <label>Upload PNG Frame 4R (1200 × 1800)</label>
-            <input id="frameFile" type="file" accept="image/png" />
-
-            <div class="row" style="margin-top:10px;">
-              <button class="alt" type="button" data-pick="0">Shot 1</button>
-              <button class="alt" type="button" data-pick="1">Shot 2</button>
-              <button class="alt" type="button" data-pick="2">Shot 3</button>
-            </div>
-
-            <div class="row" style="margin-top:8px;">
-              <button class="alt" type="button" data-ratio="1.3333">Kunci 4:3</button>
-              <button class="alt" type="button" data-ratio="1.5">Kunci 3:2</button>
-            </div>
-
-            <pre id="coords" style="font-size:12px;background:#f8eff4;padding:10px;border-radius:8px;margin-top:10px;"></pre>
-            <button id="saveTplBtn" style="width:100%;">Simpan Template</button>
-          </div>
-
-          <div class="card" style="display:flex;justify-content:center;">
-            <div class="stage" id="stage">
-              <img id="overlayPreview" alt="" />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section id="tab-welcome" style="display:none;">
-        <h1>Welcome Screen</h1>
-        <p class="sub">Upload poster iPad (nisbah 4:3) dan seret butang mula ke tempat kosong.</p>
-
-        <div class="grid2">
-          <div class="card">
-            <label>Upload Poster Welcome (PNG / JPG)</label>
-            <input id="welcomeFile" type="file" accept="image/png,image/jpeg" />
-            <div class="row" style="margin-top:8px;">
-              <button class="alt" id="clearWelcomeImg" type="button">Buang Poster</button>
-              <button class="alt" data-jump="template" type="button">Edit Frame 4R</button>
-            </div>
-
-            <label>Teks Butang</label>
-            <input id="wBtnText" value="Sentuh untuk Mula" />
-
-            <div class="row">
-              <div style="flex:1;">
-                <label>Warna Butang</label>
-                <input id="wBtnBg" type="color" value="#f4a7c8" />
-              </div>
-              <div style="flex:1;">
-                <label>Warna Teks</label>
-                <input id="wBtnColor" type="color" value="#22121a" />
-              </div>
-            </div>
-
-            <label>Saiz Butang (<span id="wScaleVal">100%</span>)</label>
-            <input id="wBtnScale" type="range" min="0.7" max="1.6" step="0.05" value="1" />
-
-            <button id="saveWelcomeBtn" style="width:100%;margin-top:14px;">Simpan Welcome Screen</button>
-          </div>
-
-          <div class="card">
-            <div class="w-stage" id="wStage">
-              <img id="wPreviewImg" alt="" />
-              <div class="w-btn" id="wDragBtn">Sentuh untuk Mula</div>
-            </div>
-            <div class="muted" style="margin-top:8px;">Seret butang atas poster. Simpan terus hidupkan mod Welcome Screen.</div>
-          </div>
-        </div>
-      </section>
-    </main>
-  </div>
+  <div class="toast" id="toast">Memuatkan...</div>
 
   <script>
     const sb = supabase.createClient(window.BOOTH_ENV.SUPABASE_URL, window.BOOTH_ENV.SUPABASE_ANON_KEY);
-    const SCALE = 3;
-    const defaultSlots = () => [
-      { x: 42, y: 140, w: 516, h: 387 },
-      { x: 42, y: 555, w: 516, h: 387 },
-      { x: 42, y: 970, w: 516, h: 387 },
-    ];
-    const defaultWelcome = () => ({
-      imageUrl: '',
-      btnText: 'Sentuh untuk Mula',
-      btnBg: '#f4a7c8',
-      btnColor: '#22121a',
-      btnX: 50,
-      btnY: 78,
-      btnScale: 1,
-    });
+    const video = document.getElementById('video');
+    const startBtn = document.getElementById('startBtn');
+    const cancelBtn = document.getElementById('cancelBtn');
+    const stripEl = document.getElementById('strip');
+    const ringWrap = document.getElementById('ringWrap');
+    const ringProg = document.getElementById('ringProg');
+    const ringNum = document.getElementById('ringNum');
+    const flashEl = document.getElementById('flash');
+    const welcomeView = document.getElementById('welcomeView');
+    const welcomeBg = document.getElementById('welcomeBg');
+    const welcomeFallback = document.getElementById('welcomeFallback');
+    const welcomeTitle = document.getElementById('welcomeTitle');
+    const welcomeBtn = document.getElementById('welcomeBtn');
+    const resultView = document.getElementById('resultView');
+    const resultImg = document.getElementById('resultImg');
+    const printBtn = document.getElementById('printBtn');
+    const retakeBtn = document.getElementById('retakeBtn');
+    const toastEl = document.getElementById('toast');
 
-    let state = {
-      boothMode: 'classic',
-      welcome: defaultWelcome(),
-      templates: [],
-      sessions: [],
-    };
-    let activeTplId = '';
-    let activeSlot = 0;
+    const CIRC = 2 * Math.PI * 84;
+    ringProg.style.strokeDasharray = CIRC;
+    ringProg.style.strokeDashoffset = 0;
 
-    const statusEl = document.getElementById('status');
-    const setStatus = (m) => { statusEl.textContent = m; };
-    const uid = (p) => `${p}_${Math.random().toString(16).slice(2, 10)}${Date.now().toString(16).slice(-4)}`;
-    const getActiveTpl = () => state.templates.find((t) => t.id === activeTplId) || state.templates[0];
-    const boothUrl = (sessionId) => new URL(`./index.html?session=${encodeURIComponent(sessionId)}`, location.href).href;
+    let activeCfg = null;
+    let overlayImg = null;
+    let finalBlob = null;
+    let runToken = 0;
+    let cameraReady = false;
+    let secretTaps = 0;
+    let secretTimer = null;
 
-    function showTab(name) {
-      ['ringkasan', 'sesi', 'template', 'welcome'].forEach((t) => {
-        document.getElementById(`tab-${t}`).style.display = t === name ? 'block' : 'none';
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const setToast = (t) => { toastEl.textContent = t || ''; };
+
+    function loadImage(url) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error('Gagal muat frame PNG.'));
+        img.src = url + (url.includes('?') ? '&' : '?') + 't=' + Date.now();
       });
-      document.querySelectorAll('.nav').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
     }
 
-    async function persistCloud(msg = 'Disimpan ke cloud.') {
-      const tpl = getActiveTpl() || { overlayUrl: '', slots: defaultSlots(), name: 'Majlis' };
-      const activeSession = state.sessions[0];
-      const activeSessionTpl = state.templates.find((t) => t.id === activeSession?.templateId) || tpl;
+    function resolvePreset(cfg) {
+      const sessionId = new URLSearchParams(location.search).get('session');
+      const session = Array.isArray(cfg.sessions)
+        ? cfg.sessions.find((s) => s.id === sessionId) || cfg.sessions[0]
+        : null;
+      const tpl = Array.isArray(cfg.templates)
+        ? cfg.templates.find((t) => t.id === session?.templateId) || cfg.templates[0]
+        : null;
 
-      const payload = {
-        eventName: activeSession?.name || activeSessionTpl.name || 'Majlis',
-        boothMode: state.boothMode,
-        welcome: state.welcome,
-        countdownSec: 3,
-        shots: 3,
-        canvas: { w: 1200, h: 1800 },
-        mirrorHalfToRight: true,
-        overlayUrl: activeSessionTpl.overlayUrl,
-        slots: activeSessionTpl.slots,
-        templates: state.templates,
-        sessions: state.sessions,
+      return {
+        eventName: session?.name || cfg.eventName || 'Photobooth',
+        boothMode: cfg.boothMode === 'welcome' ? 'welcome' : 'classic',
+        welcome: {
+          imageUrl: '',
+          btnText: 'Sentuh untuk Mula',
+          btnBg: '#f4a7c8',
+          btnColor: '#22121a',
+          btnX: 50,
+          btnY: 78,
+          btnScale: 1,
+          ...(cfg.welcome || {}),
+        },
+        countdownSec: cfg.countdownSec || 3,
+        canvas: cfg.canvas || { w: 1200, h: 1800 },
+        mirrorHalfToRight: cfg.mirrorHalfToRight !== false,
+        overlayUrl: tpl?.overlayUrl || cfg.overlayUrl,
+        slots: tpl?.slots || cfg.slots,
       };
-
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-      const { error } = await sb.storage.from('booth-assets').upload('event-config.json', blob, {
-        contentType: 'application/json',
-        upsert: true,
-      });
-      if (error) return setStatus(error.message);
-      localStorage.setItem('callas_booth_cache', JSON.stringify(state));
-      document.getElementById('syncInfo').textContent =
-        `Cloud tersinkron · Template ${state.templates.length} · Sesi ${state.sessions.length} · ${new Date().toLocaleTimeString()}`;
-      setStatus(msg);
-      renderAll();
     }
 
-    async function countQueuePhotos() {
-      let total = 0;
-      for (const folder of ['pending', 'printed']) {
-        const { data } = await sb.storage.from('print-queue').list(folder, { limit: 100 });
-        if (Array.isArray(data)) total += data.filter((x) => x.id).length;
+    function applyWelcomeStyle(w) {
+      if (w.imageUrl) {
+        welcomeBg.src = w.imageUrl;
+        welcomeBg.style.display = 'block';
+        welcomeFallback.style.display = 'none';
+      } else {
+        welcomeBg.style.display = 'none';
+        welcomeFallback.style.display = 'flex';
       }
-      return total;
+      const scale = Number(w.btnScale) || 1;
+      welcomeBtn.textContent = w.btnText || 'Mula';
+      welcomeBtn.style.left = (w.btnX ?? 50) + '%';
+      welcomeBtn.style.top = (w.btnY ?? 78) + '%';
+      welcomeBtn.style.background = w.btnBg || '#f4a7c8';
+      welcomeBtn.style.color = w.btnColor || '#22121a';
+      welcomeBtn.style.height = Math.round(58 * scale) + 'px';
+      welcomeBtn.style.fontSize = Math.round(20 * scale) + 'px';
     }
 
-    async function loadCloud() {
-      setStatus('Sinkronkan...');
-      const url = `${window.BOOTH_ENV.SUPABASE_URL}/storage/v1/object/public/booth-assets/event-config.json?t=${Date.now()}`;
-      const res = await fetch(url);
-      if (res.ok) {
-        const cfg = await res.json();
-        state.boothMode = cfg.boothMode === 'welcome' ? 'welcome' : 'classic';
-        state.welcome = { ...defaultWelcome(), ...(cfg.welcome || {}) };
-        if (Array.isArray(cfg.templates) && cfg.templates.length) {
-          state.templates = cfg.templates;
-        } else if (cfg.overlayUrl) {
-          state.templates = [{
-            id: uid('tpl'),
-            name: cfg.eventName || 'Frame 4R',
-            overlayUrl: cfg.overlayUrl,
-            slots: Array.isArray(cfg.slots) && cfg.slots.length === 3 ? cfg.slots : defaultSlots(),
-          }];
+    function drawCover(ctx, src, dx, dy, dw, dh, mirror) {
+      const sw = src.videoWidth || src.width;
+      const sh = src.videoHeight || src.height;
+      const sRatio = sw / sh;
+      const dRatio = dw / dh;
+      let sx = 0, sy = 0, cw = sw, ch = sh;
+      if (sRatio > dRatio) {
+        cw = sh * dRatio;
+        sx = (sw - cw) / 2;
+      } else {
+        ch = sw / dRatio;
+        sy = (sh - ch) / 2;
+      }
+      ctx.save();
+      if (mirror) {
+        ctx.translate(dx + dw, dy);
+        ctx.scale(-1, 1);
+        ctx.drawImage(src, sx, sy, cw, ch, 0, 0, dw, dh);
+      } else {
+        ctx.drawImage(src, sx, sy, cw, ch, dx, dy, dw, dh);
+      }
+      ctx.restore();
+    }
+
+    function grabShot() {
+      const c = document.createElement('canvas');
+      c.width = video.videoWidth;
+      c.height = video.videoHeight;
+      drawCover(c.getContext('2d'), video, 0, 0, c.width, c.height, true);
+      return c;
+    }
+
+    function buildStrip(total) {
+      stripEl.innerHTML = '';
+      for (let i = 0; i < total; i++) {
+        const box = document.createElement('div');
+        box.className = 'thumb';
+        box.textContent = i + 1;
+        stripEl.appendChild(box);
+      }
+    }
+
+    function fillThumb(idx, canvas) {
+      const box = stripEl.children[idx];
+      if (!box) return;
+      box.classList.remove('active');
+      box.classList.add('filled');
+      box.textContent = '';
+      const img = document.createElement('img');
+      img.src = canvas.toDataURL('image/jpeg', 0.8);
+      box.appendChild(img);
+    }
+
+    async function runCountdown(sec, token) {
+      ringWrap.style.display = 'flex';
+      const totalMs = sec * 1000;
+      const start = performance.now();
+
+      while (true) {
+        if (token !== runToken) {
+          ringWrap.style.display = 'none';
+          return false;
         }
-        state.sessions = Array.isArray(cfg.sessions) ? cfg.sessions : [];
+        const elapsed = performance.now() - start;
+        const leftMs = Math.max(0, totalMs - elapsed);
+        ringNum.textContent = Math.max(1, Math.ceil(leftMs / 1000));
+        ringProg.style.strokeDashoffset = CIRC * (1 - leftMs / totalMs);
+        if (leftMs <= 0) break;
+        await sleep(40);
       }
 
-      if (!state.templates.length) {
-        state.templates = [{ id: uid('tpl'), name: 'Frame 4R', overlayUrl: '', slots: defaultSlots() }];
-      }
-      if (!activeTplId || !state.templates.some((t) => t.id === activeTplId)) {
-        activeTplId = state.templates[0].id;
-      }
-
-      const photoCount = await countQueuePhotos();
-      document.getElementById('statPhotos').textContent = photoCount;
-      document.getElementById('syncInfo').textContent =
-        `Cloud tersinkron · Template ${state.templates.length} · Sesi ${state.sessions.length} · ${new Date().toLocaleTimeString()}`;
-      setStatus('');
-      renderAll();
+      ringWrap.style.display = 'none';
+      return true;
     }
 
-    function renderWelcome() {
-      const w = state.welcome;
-      const img = document.getElementById('wPreviewImg');
-      const btn = document.getElementById('wDragBtn');
-      img.src = w.imageUrl || '';
-      img.style.display = w.imageUrl ? 'block' : 'none';
-      document.getElementById('wBtnText').value = w.btnText;
-      document.getElementById('wBtnBg').value = w.btnBg;
-      document.getElementById('wBtnColor').value = w.btnColor;
-      document.getElementById('wBtnScale').value = w.btnScale;
-      document.getElementById('wScaleVal').textContent = Math.round(w.btnScale * 100) + '%';
+    async function compose4R(shots) {
+      const W = activeCfg.canvas.w || 1200;
+      const H = activeCfg.canvas.h || 1800;
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, W, H);
 
-      btn.textContent = w.btnText || 'Mula';
-      btn.style.left = w.btnX + '%';
-      btn.style.top = w.btnY + '%';
-      btn.style.background = w.btnBg;
-      btn.style.color = w.btnColor;
-      btn.style.height = Math.round(46 * w.btnScale) + 'px';
-      btn.style.fontSize = Math.round(16 * w.btnScale) + 'px';
-    }
+      ctx.drawImage(overlayImg, 0, 0, W, H);
 
-    function renderSlots() {
-      const stage = document.getElementById('stage');
-      const overlayPreview = document.getElementById('overlayPreview');
-      const tpl = getActiveTpl();
-      if (!tpl) return;
-
-      overlayPreview.src = tpl.overlayUrl || '';
-      stage.querySelectorAll('.slot').forEach((el) => el.remove());
-
-      tpl.slots.forEach((s, i) => {
-        [0, 600].forEach((offsetX, copyIdx) => {
-          const box = document.createElement('div');
-          box.className = 'slot' + (i === activeSlot ? ' active' : '');
-          box.style.left = ((s.x + offsetX) / SCALE) + 'px';
-          box.style.top = (s.y / SCALE) + 'px';
-          box.style.width = (s.w / SCALE) + 'px';
-          box.style.height = (s.h / SCALE) + 'px';
-          box.textContent = i + 1;
-
-          if (copyIdx === 0) {
-            const handle = document.createElement('div');
-            handle.className = 'handle';
-            box.appendChild(handle);
-
-            box.addEventListener('pointerdown', (e) => {
-              activeSlot = i;
-              const mode = e.target === handle ? 'resize' : 'move';
-              const startX = e.clientX, startY = e.clientY;
-              const orig = { ...tpl.slots[i] };
-              e.preventDefault();
-
-              const onMove = (ev) => {
-                const dx = (ev.clientX - startX) * SCALE;
-                const dy = (ev.clientY - startY) * SCALE;
-                if (mode === 'move') {
-                  tpl.slots[i].x = Math.max(0, Math.min(600 - orig.w, Math.round(orig.x + dx)));
-                  tpl.slots[i].y = Math.max(0, Math.min(1800 - orig.h, Math.round(orig.y + dy)));
-                } else {
-                  tpl.slots[i].w = Math.max(80, Math.min(600 - orig.x, Math.round(orig.w + dx)));
-                  tpl.slots[i].h = Math.max(80, Math.min(1800 - orig.y, Math.round(orig.h + dy)));
-                }
-                renderSlots();
-              };
-              const onUp = () => {
-                window.removeEventListener('pointermove', onMove);
-                window.removeEventListener('pointerup', onUp);
-              };
-              window.addEventListener('pointermove', onMove);
-              window.addEventListener('pointerup', onUp);
-            });
-          } else {
-            box.style.pointerEvents = 'none';
-            box.style.opacity = '0.55';
-          }
-
-          stage.insertBefore(box, overlayPreview);
+      const offsets = activeCfg.mirrorHalfToRight ? [0, 600] : [0];
+      activeCfg.slots.forEach((slot, i) => {
+        const shot = shots[i];
+        if (!shot) return;
+        offsets.forEach((ox) => {
+          drawCover(ctx, shot, slot.x + ox, slot.y, slot.w, slot.h, false);
         });
       });
-      document.getElementById('coords').textContent = JSON.stringify(tpl.slots, null, 2);
+
+      return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.94));
     }
 
-    function sessionRowHtml(s) {
-      const tpl = state.templates.find((t) => t.id === s.templateId);
-      return `
-        <div class="item">
-          <div>
-            <strong>${s.name}</strong>
-            <div class="muted">${s.id} · ${tpl ? tpl.name : 'Tiada template'}</div>
-          </div>
-          <div class="row">
-            <a class="btn alt" href="${boothUrl(s.id)}" target="_blank">Buka booth</a>
-          </div>
-        </div>
-      `;
+    function resetToIdle(showWelcome) {
+      runToken++;
+      ringWrap.style.display = 'none';
+      cancelBtn.style.display = 'none';
+      stripEl.style.display = 'none';
+      resultView.style.display = 'none';
+      const useWelcome = showWelcome && activeCfg?.boothMode === 'welcome';
+      welcomeView.style.display = useWelcome ? 'block' : 'none';
+      startBtn.style.display = useWelcome ? 'none' : 'block';
+      if (cameraReady) setToast('');
     }
 
-    function renderAll() {
-      document.getElementById('modeClassic').classList.toggle('active-pill', state.boothMode === 'classic');
-      document.getElementById('modeWelcome').classList.toggle('active-pill', state.boothMode === 'welcome');
-      document.getElementById('statSessions').textContent = state.sessions.length;
-      document.getElementById('statTemplates').textContent = state.templates.length;
-
-      const recent = state.sessions.slice(0, 3);
-      document.getElementById('recentSessions').innerHTML =
-        recent.length ? recent.map(sessionRowHtml).join('') : '<div class="muted">Belum ada sesi.</div>';
-
-      document.getElementById('sessionList').innerHTML =
-        state.sessions.length ? state.sessions.map(sessionRowHtml).join('') : '<div class="muted">Buat sesi pertama di atas.</div>';
-
-      const tplOptions = state.templates.map((t) => `<option value="${t.id}">${t.name}</option>`).join('');
-      document.getElementById('newSessionTpl').innerHTML = tplOptions;
-      document.getElementById('tplSelect').innerHTML = tplOptions;
-      document.getElementById('tplSelect').value = activeTplId;
-
-      const tpl = getActiveTpl();
-      if (tpl) document.getElementById('tplName').value = tpl.name;
-      renderSlots();
-      renderWelcome();
-    }
-
-    async function syncAuth() {
-      const { data: { session } } = await sb.auth.getSession();
-      document.getElementById('loginView').style.display = session ? 'none' : 'flex';
-      document.getElementById('appView').style.display = session ? 'grid' : 'none';
-      if (session) {
-        document.getElementById('userEmail').textContent = session.user.email || '';
-        await loadCloud();
+    async function ensureCamera() {
+      if (cameraReady) return true;
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user', width: { ideal: 1600 }, height: { ideal: 1200 } },
+          audio: false,
+        });
+        video.srcObject = stream;
+        await video.play();
+        cameraReady = true;
+        return true;
+      } catch (err) {
+        setToast(err.message);
+        return false;
       }
     }
 
-    document.querySelectorAll('.nav').forEach((b) => { b.onclick = () => showTab(b.dataset.tab); });
-    document.querySelectorAll('[data-jump]').forEach((b) => { b.onclick = () => showTab(b.dataset.jump); });
+    async function startSession() {
+      if (!(await ensureCamera())) return;
+      const token = ++runToken;
+      const total = activeCfg.slots.length;
+      const shots = [];
 
-    document.getElementById('loginBtn').onclick = async () => {
-      document.getElementById('loginMsg').textContent = 'Login...';
-      const { error } = await sb.auth.signInWithPassword({
-        email: document.getElementById('email').value.trim(),
-        password: document.getElementById('password').value,
-      });
-      document.getElementById('loginMsg').textContent = error ? error.message : '';
-      await syncAuth();
+      welcomeView.style.display = 'none';
+      resultView.style.display = 'none';
+      startBtn.style.display = 'none';
+      cancelBtn.style.display = 'flex';
+      stripEl.style.display = 'flex';
+      buildStrip(total);
+      setToast('');
+
+      for (let i = 0; i < total; i++) {
+        stripEl.children[i]?.classList.add('active');
+        const ok = await runCountdown(activeCfg.countdownSec, token);
+        if (!ok) return;
+
+        flashEl.classList.add('on');
+        const shot = grabShot();
+        shots.push(shot);
+        fillThumb(i, shot);
+        await sleep(120);
+        flashEl.classList.remove('on');
+        await sleep(450);
+      }
+
+      if (token !== runToken) return;
+      cancelBtn.style.display = 'none';
+      stripEl.style.display = 'none';
+      setToast('Susun 4R...');
+
+      finalBlob = await compose4R(shots);
+      if (resultImg.src) URL.revokeObjectURL(resultImg.src);
+      resultImg.src = URL.createObjectURL(finalBlob);
+
+      printBtn.disabled = false;
+      resultView.style.display = 'flex';
+      setToast('');
+    }
+
+    async function init() {
+      try {
+        const res = await fetch(`${window.BOOTH_ENV.SUPABASE_URL}/storage/v1/object/public/booth-assets/event-config.json?t=${Date.now()}`);
+        if (!res.ok) throw new Error('Preset belum ada.');
+        activeCfg = resolvePreset(await res.json());
+        document.title = activeCfg.eventName;
+        welcomeTitle.textContent = activeCfg.eventName;
+        applyWelcomeStyle(activeCfg.welcome);
+        welcomeBtn.disabled = false;
+        startBtn.disabled = false;
+        resetToIdle(true);
+
+        overlayImg = await loadImage(activeCfg.overlayUrl);
+        await ensureCamera();
+        if (cameraReady) setToast('');
+      } catch (err) {
+        setToast(err.message);
+      }
+    }
+
+    document.getElementById('secretEdit').onclick = () => {
+      secretTaps++;
+      clearTimeout(secretTimer);
+      secretTimer = setTimeout(() => { secretTaps = 0; }, 1200);
+      if (secretTaps >= 3) {
+        secretTaps = 0;
+        location.href = './admin.html#template';
+      }
     };
 
-    document.getElementById('logoutBtn').onclick = async () => {
-      await sb.auth.signOut();
-      await syncAuth();
-    };
+    startBtn.onclick = startSession;
+    welcomeBtn.onclick = startSession;
+    cancelBtn.onclick = () => resetToIdle(true);
+    retakeBtn.onclick = startSession;
 
-    document.getElementById('modeClassic').onclick = () => { state.boothMode = 'classic'; persistCloud('Mode: Classic.'); };
-    document.getElementById('modeWelcome').onclick = () => { state.boothMode = 'welcome'; persistCloud('Mode: Welcome Screen.'); };
-    document.getElementById('syncBtn').onclick = () => loadCloud();
-
-    document.getElementById('createSessionBtn').onclick = () => {
-      const name = document.getElementById('newSessionName').value.trim();
-      if (!name) return setStatus('Isi nama sesi dulu.');
-      const templateId = document.getElementById('newSessionTpl').value;
-      state.sessions.unshift({ id: uid('ses'), name, templateId, createdAt: new Date().toISOString() });
-      document.getElementById('newSessionName').value = '';
-      persistCloud('Sesi dibuat.');
-    };
-
-    document.getElementById('tplSelect').onchange = (e) => {
-      activeTplId = e.target.value;
-      renderAll();
-    };
-
-    document.getElementById('newTplBtn').onclick = () => {
-      const t = { id: uid('tpl'), name: `Frame ${state.templates.length + 1}`, overlayUrl: '', slots: defaultSlots() };
-      state.templates.push(t);
-      activeTplId = t.id;
-      renderAll();
-      setStatus('Upload PNG 4R untuk template baru.');
-    };
-
-    document.getElementById('frameFile').onchange = async (e) => {
-      const file = e.target.files[0];
-      const tpl = getActiveTpl();
-      if (!file || !tpl) return;
-      setStatus('Upload frame 4R...');
-      const path = `frame-${Date.now()}.png`;
-      const { error } = await sb.storage.from('booth-assets').upload(path, file, {
-        contentType: 'image/png',
+    printBtn.onclick = async () => {
+      if (!finalBlob) return;
+      printBtn.disabled = true;
+      setToast('Hantar ke printer...');
+      const path = `pending/${Date.now()}-${Math.random().toString(36).slice(2, 6)}.jpg`;
+      const { error } = await sb.storage.from('print-queue').upload(path, finalBlob, {
+        contentType: 'image/jpeg',
         upsert: false,
       });
-      if (error) return setStatus(error.message);
-      const { data } = sb.storage.from('booth-assets').getPublicUrl(path);
-      tpl.overlayUrl = data.publicUrl;
-      renderSlots();
-      setStatus('Frame naik. Susun kotak, lepas itu Simpan Template.');
+      if (error) {
+        printBtn.disabled = false;
+        return setToast(error.message);
+      }
+      setToast('Sedang print...');
+      await sleep(2200);
+      resetToIdle(true);
     };
 
-    document.querySelectorAll('[data-pick]').forEach((b) => {
-      b.onclick = () => { activeSlot = Number(b.dataset.pick); renderSlots(); };
-    });
-
-    document.querySelectorAll('[data-ratio]').forEach((b) => {
-      b.onclick = () => {
-        const tpl = getActiveTpl();
-        if (!tpl) return;
-        tpl.slots[activeSlot].h = Math.round(tpl.slots[activeSlot].w / Number(b.dataset.ratio));
-        renderSlots();
-      };
-    });
-
-    document.getElementById('saveTplBtn').onclick = () => {
-      const tpl = getActiveTpl();
-      if (!tpl || !tpl.overlayUrl) return setStatus('Upload PNG frame 4R dulu.');
-      tpl.name = document.getElementById('tplName').value.trim() || 'Frame 4R';
-      persistCloud('Template disimpan.');
-    };
-
-    document.getElementById('welcomeFile').onchange = async (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      setStatus('Upload poster welcome...');
-      const ext = file.type === 'image/jpeg' ? 'jpg' : 'png';
-      const path = `welcome-${Date.now()}.${ext}`;
-      const { error } = await sb.storage.from('booth-assets').upload(path, file, {
-        contentType: file.type || 'image/png',
-        upsert: false,
-      });
-      if (error) return setStatus(error.message);
-      const { data } = sb.storage.from('booth-assets').getPublicUrl(path);
-      state.welcome.imageUrl = data.publicUrl;
-      renderWelcome();
-      setStatus('Poster naik. Seret butang, lepas itu Simpan Welcome Screen.');
-    };
-
-    document.getElementById('clearWelcomeImg').onclick = () => {
-      state.welcome.imageUrl = '';
-      renderWelcome();
-    };
-
-    document.getElementById('wBtnText').oninput = (e) => { state.welcome.btnText = e.target.value; renderWelcome(); };
-    document.getElementById('wBtnBg').oninput = (e) => { state.welcome.btnBg = e.target.value; renderWelcome(); };
-    document.getElementById('wBtnColor').oninput = (e) => { state.welcome.btnColor = e.target.value; renderWelcome(); };
-    document.getElementById('wBtnScale').oninput = (e) => { state.welcome.btnScale = Number(e.target.value); renderWelcome(); };
-
-    document.getElementById('wDragBtn').addEventListener('pointerdown', (e) => {
-      const stage = document.getElementById('wStage');
-      const rect = stage.getBoundingClientRect();
-      e.preventDefault();
-      const move = (ev) => {
-        state.welcome.btnX = Math.round(Math.max(10, Math.min(90, ((ev.clientX - rect.left) / rect.width) * 100)));
-        state.welcome.btnY = Math.round(Math.max(12, Math.min(88, ((ev.clientY - rect.top) / rect.height) * 100)));
-        renderWelcome();
-      };
-      const up = () => {
-        window.removeEventListener('pointermove', move);
-        window.removeEventListener('pointerup', up);
-      };
-      window.addEventListener('pointermove', move);
-      window.addEventListener('pointerup', up);
-    });
-
-    document.getElementById('saveWelcomeBtn').onclick = () => {
-      state.boothMode = 'welcome';
-      persistCloud('Welcome Screen disimpan.');
-    };
-
-    if (location.hash === '#welcome') showTab('welcome');
-    if (location.hash === '#template') showTab('template');
-    syncAuth();
+    init();
   </script>
 </body>
 </html>
