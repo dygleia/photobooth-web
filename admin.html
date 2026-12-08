@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Photobooth Admin</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./config.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, sans-serif; }
+    body { margin: 0; padding: 20px; background: #faf6f8; color: #222; }
+    .wrap { max-width: 980px; margin: 0 auto; display: grid; gap: 20px; grid-template-columns: 340px 1fr; }
+    .card { background: #fff; border: 1px solid #eadce3; border-radius: 14px; padding: 16px; }
+    label { display: block; font-size: 13px; margin: 10px 0 4px; font-weight: 600; }
+    input, button { width: 100%; padding: 9px 11px; border-radius: 9px; border: 1px solid #d8c7d0; font-size: 14px; }
+    button { background: #222; color: #fff; border: 0; font-weight: 600; cursor: pointer; margin-top: 10px; }
+    button.alt { background: #f1e6ec; color: #222; }
+    .stage { position: relative; width: 300px; height: 900px; background: #eee; overflow: hidden; user-select: none; touch-action: none; border: 1px solid #d8c7d0; }
+    .stage img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .slot { position: absolute; border: 2px dashed #e11d74; background: rgba(225, 29, 116, 0.18); cursor: move; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #880e4f; }
+    .slot.active { border-style: solid; background: rgba(225, 29, 116, 0.28); }
+    .handle { position: absolute; right: -6px; bottom: -6px; width: 14px; height: 14px; background: #e11d74; border-radius: 50%; cursor: nwse-resize; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .status { font-size: 13px; margin-top: 10px; min-height: 20px; }
+    @media (max-width: 760px) { .wrap { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div id="loginBox">
+        <label>Email Admin</label>
+        <input id="email" type="email" autocomplete="username" />
+        <label>Kata Laluan</label>
+        <input id="password" type="password" autocomplete="current-password" />
+        <button id="loginBtn">Login</button>
+      </div>
+
+      <div id="editorControls" style="display:none;">
+        <label>Nama Majlis</label>
+        <input id="eventName" value="Majlis" />
+
+        <label>Upload PNG Frame (600 x 1800, telus)</label>
+        <input id="frameFile" type="file" accept="image/png" />
+
+        <div class="row">
+          <button class="alt" type="button" data-pick="0">Slot 1</button>
+          <button class="alt" type="button" data-pick="1">Slot 2</button>
+        </div>
+        <button class="alt" type="button" data-pick="2">Slot 3</button>
+
+        <div class="row">
+          <button class="alt" type="button" data-ratio="1.3333">Kunci 4:3</button>
+          <button class="alt" type="button" data-ratio="1.5">Kunci 3:2</button>
+        </div>
+
+        <pre id="coords" style="font-size:12px;background:#f7f2f5;padding:10px;border-radius:8px;"></pre>
+        <button id="saveBtn">Save Preset</button>
+        <button class="alt" id="logoutBtn" type="button">Logout</button>
+      </div>
+
+      <div class="status" id="status"></div>
+    </div>
+
+    <div class="card" style="display:flex;justify-content:center;align-items:flex-start;">
+      <div class="stage" id="stage">
+        <img id="overlayPreview" alt="" />
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const sb = supabase.createClient(window.BOOTH_ENV.SUPABASE_URL, window.BOOTH_ENV.SUPABASE_ANON_KEY);
+    const SCALE = 2; // pratonton 300x900 = kanvas sebenar 600x1800
+
+    let overlayUrl = '';
+    let activeIdx = 0;
+    let slots = [
+      { x: 42, y: 140, w: 516, h: 387 },
+      { x: 42, y: 555, w: 516, h: 387 },
+      { x: 42, y: 970, w: 516, h: 387 },
+    ];
+
+    const stage = document.getElementById('stage');
+    const overlayPreview = document.getElementById('overlayPreview');
+    const statusEl = document.getElementById('status');
+    const setStatus = (msg) => { statusEl.textContent = msg; };
+
+    function renderSlots() {
+      stage.querySelectorAll('.slot').forEach((el) => el.remove());
+      slots.forEach((s, i) => {
+        const box = document.createElement('div');
+        box.className = 'slot' + (i === activeIdx ? ' active' : '');
+        box.style.left = (s.x / SCALE) + 'px';
+        box.style.top = (s.y / SCALE) + 'px';
+        box.style.width = (s.w / SCALE) + 'px';
+        box.style.height = (s.h / SCALE) + 'px';
+        box.textContent = i + 1;
+
+        const handle = document.createElement('div');
+        handle.className = 'handle';
+        box.appendChild(handle);
+
+        box.addEventListener('pointerdown', (e) => {
+          activeIdx = i;
+          const mode = e.target === handle ? 'resize' : 'move';
+          const startX = e.clientX, startY = e.clientY;
+          const orig = { ...slots[i] };
+          e.preventDefault();
+
+          const onMove = (ev) => {
+            const dx = (ev.clientX - startX) * SCALE;
+            const dy = (ev.clientY - startY) * SCALE;
+            if (mode === 'move') {
+              slots[i].x = Math.max(0, Math.min(600 - orig.w, Math.round(orig.x + dx)));
+              slots[i].y = Math.max(0, Math.min(1800 - orig.h, Math.round(orig.y + dy)));
+            } else {
+              slots[i].w = Math.max(80, Math.min(600 - orig.x, Math.round(orig.w + dx)));
+              slots[i].h = Math.max(80, Math.min(1800 - orig.y, Math.round(orig.h + dy)));
+            }
+            renderSlots();
+          };
+          const onUp = () => {
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+          };
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', onUp);
+        });
+
+        stage.insertBefore(box, overlayPreview);
+      });
+      document.getElementById('coords').textContent = JSON.stringify(slots, null, 2);
+    }
+
+    async function loadExistingConfig() {
+      const url = `${window.BOOTH_ENV.SUPABASE_URL}/storage/v1/object/public/booth-assets/event-config.json?t=${Date.now()}`;
+      const res = await fetch(url);
+      if (!res.ok) return;
+      const cfg = await res.json();
+      if (cfg.eventName) document.getElementById('eventName').value = cfg.eventName;
+      if (Array.isArray(cfg.slots) && cfg.slots.length === 3) slots = cfg.slots;
+      if (cfg.overlayUrl) {
+        overlayUrl = cfg.overlayUrl;
+        overlayPreview.src = overlayUrl;
+      }
+      renderSlots();
+    }
+
+    async function syncSession() {
+      const { data: { session } } = await sb.auth.getSession();
+      document.getElementById('loginBox').style.display = session ? 'none' : 'block';
+      document.getElementById('editorControls').style.display = session ? 'block' : 'none';
+      if (session) await loadExistingConfig();
+    }
+
+    document.getElementById('loginBtn').onclick = async () => {
+      setStatus('Login...');
+      const { error } = await sb.auth.signInWithPassword({
+        email: document.getElementById('email').value.trim(),
+        password: document.getElementById('password').value,
+      });
+      setStatus(error ? error.message : 'Dah login.');
+      await syncSession();
+    };
+
+    document.getElementById('logoutBtn').onclick = async () => {
+      await sb.auth.signOut();
+      setStatus('Dah logout.');
+      await syncSession();
+    };
+
+    document.getElementById('frameFile').onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      setStatus('Upload frame...');
+      const path = `frame-${Date.now()}.png`;
+      const { error } = await sb.storage.from('booth-assets').upload(path, file, {
+        contentType: 'image/png',
+        upsert: false,
+      });
+      if (error) return setStatus(error.message);
+      const { data } = sb.storage.from('booth-assets').getPublicUrl(path);
+      overlayUrl = data.publicUrl;
+      overlayPreview.src = overlayUrl;
+      setStatus('Frame naik. Seret kotak, lepas itu Save Preset.');
+    };
+
+    document.querySelectorAll('[data-pick]').forEach((btn) => {
+      btn.onclick = () => { activeIdx = Number(btn.dataset.pick); renderSlots(); };
+    });
+
+    document.querySelectorAll('[data-ratio]').forEach((btn) => {
+      btn.onclick = () => {
+        const ratio = Number(btn.dataset.ratio);
+        slots[activeIdx].h = Math.round(slots[activeIdx].w / ratio);
+        renderSlots();
+      };
+    });
+
+    document.getElementById('saveBtn').onclick = async () => {
+      if (!overlayUrl) return setStatus('Upload PNG frame dulu.');
+      setStatus('Simpan preset...');
+      const config = {
+        eventName: document.getElementById('eventName').value.trim() || 'Majlis',
+        countdownSec: 3,
+        shots: 3,
+        canvas: { w: 600, h: 1800 },
+        duplicateFor4x6: true,
+        overlayUrl,
+        slots,
+      };
+      const blob = new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' });
+      const { error } = await sb.storage.from('booth-assets').upload('event-config.json', blob, {
+        contentType: 'application/json',
+        upsert: true,
+      });
+      setStatus(error ? error.message : 'Preset disimpan.');
+    };
+
+    renderSlots();
+    syncSession();
+  </script>
+</body>
+</html>
