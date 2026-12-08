@@ -26,6 +26,7 @@
     .grid2 { display: grid; grid-template-columns: 330px 1fr; gap: 18px; align-items: start; }
     label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
     input, select { width: 100%; padding: 9px 11px; border-radius: 9px; border: 1px solid #dcc7d2; font-size: 14px; background: #fff; }
+    input[type="color"] { height: 40px; padding: 4px; }
     button, a.btn { padding: 9px 14px; border-radius: 10px; border: 0; font-size: 14px; font-weight: 600; cursor: pointer; background: #241920; color: #fff; text-decoration: none; display: inline-block; }
     button.alt, a.btn.alt { background: #f5e6ee; color: #241920; }
     button.active-pill { background: #8c2352; color: #fff; }
@@ -38,6 +39,20 @@
     .slot { position: absolute; border: 2px dashed #e11d74; background: rgba(225, 29, 116, 0.18); cursor: move; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #880e4f; z-index: 5; }
     .slot.active { border-style: solid; background: rgba(225, 29, 116, 0.28); }
     .handle { position: absolute; right: -6px; bottom: -6px; width: 14px; height: 14px; background: #e11d74; border-radius: 50%; cursor: nwse-resize; }
+    .w-stage {
+      position: relative; width: 100%; max-width: 640px; aspect-ratio: 4 / 3;
+      border-radius: 14px; overflow: hidden; border: 1px solid #dcc7d2;
+      background: radial-gradient(circle at top, #3b2030, #160e13 70%);
+      user-select: none; touch-action: none;
+    }
+    .w-stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+    .w-btn {
+      position: absolute; transform: translate(-50%, -50%);
+      border-radius: 999px; font-weight: 800; cursor: move;
+      display: flex; align-items: center; justify-content: center;
+      padding: 0 24px; white-space: nowrap;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.28);
+    }
     .status { font-size: 13px; color: #8c2352; min-height: 20px; margin-bottom: 12px; }
     @media (max-width: 820px) {
       .app { grid-template-columns: 1fr; }
@@ -68,6 +83,7 @@
       <button class="nav active" data-tab="ringkasan">Ringkasan</button>
       <button class="nav" data-tab="sesi">Sesi</button>
       <button class="nav" data-tab="template">Template</button>
+      <button class="nav" data-tab="welcome">Welcome Screen</button>
       <div class="spacer"></div>
       <div class="muted" id="userEmail" style="padding:0 8px 6px;word-break:break-all;"></div>
       <button class="alt" id="logoutBtn">Logout</button>
@@ -86,6 +102,7 @@
           <div class="row">
             <button class="alt" id="modeClassic">Classic</button>
             <button class="alt" id="modeWelcome">Welcome Screen</button>
+            <button class="alt" data-jump="welcome">Edit Welcome Screen</button>
             <button class="alt" id="syncBtn">Sinkronkan</button>
           </div>
           <div class="muted" id="syncInfo" style="margin-top:10px;"></div>
@@ -171,6 +188,49 @@
           </div>
         </div>
       </section>
+
+      <section id="tab-welcome" style="display:none;">
+        <h1>Welcome Screen</h1>
+        <p class="sub">Upload poster iPad (nisbah 4:3) dan seret butang mula ke tempat kosong.</p>
+
+        <div class="grid2">
+          <div class="card">
+            <label>Upload Poster Welcome (PNG / JPG)</label>
+            <input id="welcomeFile" type="file" accept="image/png,image/jpeg" />
+            <div class="row" style="margin-top:8px;">
+              <button class="alt" id="clearWelcomeImg" type="button">Buang Poster</button>
+              <button class="alt" data-jump="template" type="button">Edit Frame 4R</button>
+            </div>
+
+            <label>Teks Butang</label>
+            <input id="wBtnText" value="Sentuh untuk Mula" />
+
+            <div class="row">
+              <div style="flex:1;">
+                <label>Warna Butang</label>
+                <input id="wBtnBg" type="color" value="#f4a7c8" />
+              </div>
+              <div style="flex:1;">
+                <label>Warna Teks</label>
+                <input id="wBtnColor" type="color" value="#22121a" />
+              </div>
+            </div>
+
+            <label>Saiz Butang (<span id="wScaleVal">100%</span>)</label>
+            <input id="wBtnScale" type="range" min="0.7" max="1.6" step="0.05" value="1" />
+
+            <button id="saveWelcomeBtn" style="width:100%;margin-top:14px;">Simpan Welcome Screen</button>
+          </div>
+
+          <div class="card">
+            <div class="w-stage" id="wStage">
+              <img id="wPreviewImg" alt="" />
+              <div class="w-btn" id="wDragBtn">Sentuh untuk Mula</div>
+            </div>
+            <div class="muted" style="margin-top:8px;">Seret butang atas poster. Simpan terus hidupkan mod Welcome Screen.</div>
+          </div>
+        </div>
+      </section>
     </main>
   </div>
 
@@ -182,9 +242,19 @@
       { x: 42, y: 555, w: 516, h: 387 },
       { x: 42, y: 970, w: 516, h: 387 },
     ];
+    const defaultWelcome = () => ({
+      imageUrl: '',
+      btnText: 'Sentuh untuk Mula',
+      btnBg: '#f4a7c8',
+      btnColor: '#22121a',
+      btnX: 50,
+      btnY: 78,
+      btnScale: 1,
+    });
 
     let state = {
-      boothMode: 'classic', // 'classic' | 'welcome'
+      boothMode: 'classic',
+      welcome: defaultWelcome(),
       templates: [],
       sessions: [],
     };
@@ -198,7 +268,7 @@
     const boothUrl = (sessionId) => new URL(`./index.html?session=${encodeURIComponent(sessionId)}`, location.href).href;
 
     function showTab(name) {
-      ['ringkasan', 'sesi', 'template'].forEach((t) => {
+      ['ringkasan', 'sesi', 'template', 'welcome'].forEach((t) => {
         document.getElementById(`tab-${t}`).style.display = t === name ? 'block' : 'none';
       });
       document.querySelectorAll('.nav').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
@@ -209,10 +279,10 @@
       const activeSession = state.sessions[0];
       const activeSessionTpl = state.templates.find((t) => t.id === activeSession?.templateId) || tpl;
 
-      // Kekalkan format lama supaya index.html sedia ada terus jalan
       const payload = {
         eventName: activeSession?.name || activeSessionTpl.name || 'Majlis',
         boothMode: state.boothMode,
+        welcome: state.welcome,
         countdownSec: 3,
         shots: 3,
         canvas: { w: 1200, h: 1800 },
@@ -252,6 +322,7 @@
       if (res.ok) {
         const cfg = await res.json();
         state.boothMode = cfg.boothMode === 'welcome' ? 'welcome' : 'classic';
+        state.welcome = { ...defaultWelcome(), ...(cfg.welcome || {}) };
         if (Array.isArray(cfg.templates) && cfg.templates.length) {
           state.templates = cfg.templates;
         } else if (cfg.overlayUrl) {
@@ -278,6 +349,27 @@
         `Cloud tersinkron · Template ${state.templates.length} · Sesi ${state.sessions.length} · ${new Date().toLocaleTimeString()}`;
       setStatus('');
       renderAll();
+    }
+
+    function renderWelcome() {
+      const w = state.welcome;
+      const img = document.getElementById('wPreviewImg');
+      const btn = document.getElementById('wDragBtn');
+      img.src = w.imageUrl || '';
+      img.style.display = w.imageUrl ? 'block' : 'none';
+      document.getElementById('wBtnText').value = w.btnText;
+      document.getElementById('wBtnBg').value = w.btnBg;
+      document.getElementById('wBtnColor').value = w.btnColor;
+      document.getElementById('wBtnScale').value = w.btnScale;
+      document.getElementById('wScaleVal').textContent = Math.round(w.btnScale * 100) + '%';
+
+      btn.textContent = w.btnText || 'Mula';
+      btn.style.left = w.btnX + '%';
+      btn.style.top = w.btnY + '%';
+      btn.style.background = w.btnBg;
+      btn.style.color = w.btnColor;
+      btn.style.height = Math.round(46 * w.btnScale) + 'px';
+      btn.style.fontSize = Math.round(16 * w.btnScale) + 'px';
     }
 
     function renderSlots() {
@@ -377,6 +469,7 @@
       const tpl = getActiveTpl();
       if (tpl) document.getElementById('tplName').value = tpl.name;
       renderSlots();
+      renderWelcome();
     }
 
     async function syncAuth() {
@@ -470,6 +563,57 @@
       persistCloud('Template disimpan.');
     };
 
+    document.getElementById('welcomeFile').onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      setStatus('Upload poster welcome...');
+      const ext = file.type === 'image/jpeg' ? 'jpg' : 'png';
+      const path = `welcome-${Date.now()}.${ext}`;
+      const { error } = await sb.storage.from('booth-assets').upload(path, file, {
+        contentType: file.type || 'image/png',
+        upsert: false,
+      });
+      if (error) return setStatus(error.message);
+      const { data } = sb.storage.from('booth-assets').getPublicUrl(path);
+      state.welcome.imageUrl = data.publicUrl;
+      renderWelcome();
+      setStatus('Poster naik. Seret butang, lepas itu Simpan Welcome Screen.');
+    };
+
+    document.getElementById('clearWelcomeImg').onclick = () => {
+      state.welcome.imageUrl = '';
+      renderWelcome();
+    };
+
+    document.getElementById('wBtnText').oninput = (e) => { state.welcome.btnText = e.target.value; renderWelcome(); };
+    document.getElementById('wBtnBg').oninput = (e) => { state.welcome.btnBg = e.target.value; renderWelcome(); };
+    document.getElementById('wBtnColor').oninput = (e) => { state.welcome.btnColor = e.target.value; renderWelcome(); };
+    document.getElementById('wBtnScale').oninput = (e) => { state.welcome.btnScale = Number(e.target.value); renderWelcome(); };
+
+    document.getElementById('wDragBtn').addEventListener('pointerdown', (e) => {
+      const stage = document.getElementById('wStage');
+      const rect = stage.getBoundingClientRect();
+      e.preventDefault();
+      const move = (ev) => {
+        state.welcome.btnX = Math.round(Math.max(10, Math.min(90, ((ev.clientX - rect.left) / rect.width) * 100)));
+        state.welcome.btnY = Math.round(Math.max(12, Math.min(88, ((ev.clientY - rect.top) / rect.height) * 100)));
+        renderWelcome();
+      };
+      const up = () => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+    });
+
+    document.getElementById('saveWelcomeBtn').onclick = () => {
+      state.boothMode = 'welcome';
+      persistCloud('Welcome Screen disimpan.');
+    };
+
+    if (location.hash === '#welcome') showTab('welcome');
+    if (location.hash === '#template') showTab('template');
     syncAuth();
   </script>
 </body>
