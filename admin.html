@@ -45,9 +45,13 @@
       background: radial-gradient(circle at top, #3b2030, #160e13 70%);
       user-select: none; touch-action: none;
     }
-    .w-stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+    .w-stage video {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      object-fit: cover; transform: scaleX(-1); display: none; pointer-events: none;
+    }
+    .w-stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; z-index: 2; }
     .w-btn {
-      position: absolute; transform: translate(-50%, -50%);
+      position: absolute; transform: translate(-50%, -50%); z-index: 3;
       border-radius: 999px; font-weight: 800; cursor: move;
       display: flex; align-items: center; justify-content: center;
       padding: 0 24px; white-space: nowrap;
@@ -98,7 +102,7 @@
 
         <div class="card">
           <div style="font-weight:700;margin-bottom:4px;">Mode booth</div>
-          <div class="muted" style="margin-bottom:10px;">Classic terus masuk kamera. Welcome Screen tunjuk poster mula dulu.</div>
+          <div class="muted" style="margin-bottom:10px;">Classic terus masuk kamera. Welcome Screen tunjuk live cam + poster mula dulu.</div>
           <div class="row">
             <button class="alt" id="modeClassic">Classic</button>
             <button class="alt" id="modeWelcome">Welcome Screen</button>
@@ -163,6 +167,9 @@
             <label>Nama Template</label>
             <input id="tplName" value="Frame 4R" />
 
+            <label>Countdown (saat)</label>
+            <input id="countdownSec" type="number" min="1" max="10" value="3" />
+
             <label>Upload PNG Frame 4R (1200 × 1800)</label>
             <input id="frameFile" type="file" accept="image/png" />
 
@@ -191,13 +198,14 @@
 
       <section id="tab-welcome" style="display:none;">
         <h1>Welcome Screen</h1>
-        <p class="sub">Upload poster iPad (nisbah 4:3) dan seret butang mula ke tempat kosong.</p>
+        <p class="sub">Guna PNG telus supaya live cam nampak di belakang, kemudian seret butang mula.</p>
 
         <div class="grid2">
           <div class="card">
-            <label>Upload Poster Welcome (PNG / JPG)</label>
+            <label>Upload Poster Welcome (PNG telus / JPG)</label>
             <input id="welcomeFile" type="file" accept="image/png,image/jpeg" />
             <div class="row" style="margin-top:8px;">
+              <button class="alt" id="toggleCamBtn" type="button">Uji Live Cam</button>
               <button class="alt" id="clearWelcomeImg" type="button">Buang Poster</button>
               <button class="alt" data-jump="template" type="button">Edit Frame 4R</button>
             </div>
@@ -224,10 +232,11 @@
 
           <div class="card">
             <div class="w-stage" id="wStage">
+              <video id="wCamVideo" autoplay playsinline muted></video>
               <img id="wPreviewImg" alt="" />
               <div class="w-btn" id="wDragBtn">Sentuh untuk Mula</div>
             </div>
-            <div class="muted" style="margin-top:8px;">Seret butang atas poster. Simpan terus hidupkan mod Welcome Screen.</div>
+            <div class="muted" style="margin-top:8px;">Seret butang atas pratonton. Simpan terus hidupkan mod Welcome Screen.</div>
           </div>
         </div>
       </section>
@@ -254,12 +263,14 @@
 
     let state = {
       boothMode: 'classic',
+      countdownSec: 3,
       welcome: defaultWelcome(),
       templates: [],
       sessions: [],
     };
     let activeTplId = '';
     let activeSlot = 0;
+    let previewStream = null;
 
     const statusEl = document.getElementById('status');
     const setStatus = (m) => { statusEl.textContent = m; };
@@ -267,7 +278,18 @@
     const getActiveTpl = () => state.templates.find((t) => t.id === activeTplId) || state.templates[0];
     const boothUrl = (sessionId) => new URL(`./index.html?session=${encodeURIComponent(sessionId)}`, location.href).href;
 
+    function stopPreviewCam() {
+      if (!previewStream) return;
+      previewStream.getTracks().forEach((t) => t.stop());
+      previewStream = null;
+      const v = document.getElementById('wCamVideo');
+      v.srcObject = null;
+      v.style.display = 'none';
+      document.getElementById('toggleCamBtn').textContent = 'Uji Live Cam';
+    }
+
     function showTab(name) {
+      if (name !== 'welcome') stopPreviewCam();
       ['ringkasan', 'sesi', 'template', 'welcome'].forEach((t) => {
         document.getElementById(`tab-${t}`).style.display = t === name ? 'block' : 'none';
       });
@@ -283,7 +305,7 @@
         eventName: activeSession?.name || activeSessionTpl.name || 'Majlis',
         boothMode: state.boothMode,
         welcome: state.welcome,
-        countdownSec: 3,
+        countdownSec: Math.max(1, Math.min(10, Number(state.countdownSec) || 3)),
         shots: 3,
         canvas: { w: 1200, h: 1800 },
         mirrorHalfToRight: true,
@@ -322,6 +344,7 @@
       if (res.ok) {
         const cfg = await res.json();
         state.boothMode = cfg.boothMode === 'welcome' ? 'welcome' : 'classic';
+        state.countdownSec = Number(cfg.countdownSec) || 3;
         state.welcome = { ...defaultWelcome(), ...(cfg.welcome || {}) };
         if (Array.isArray(cfg.templates) && cfg.templates.length) {
           state.templates = cfg.templates;
@@ -442,10 +465,27 @@
             <div class="muted">${s.id} · ${tpl ? tpl.name : 'Tiada template'}</div>
           </div>
           <div class="row">
+            <button class="alt" type="button" data-copy="${s.id}">Salin link</button>
             <a class="btn alt" href="${boothUrl(s.id)}" target="_blank">Buka booth</a>
+            <button class="alt" type="button" data-del="${s.id}">Padam</button>
           </div>
         </div>
       `;
+    }
+
+    function wireSessionActions(root) {
+      root.querySelectorAll('[data-copy]').forEach((b) => {
+        b.onclick = async () => {
+          await navigator.clipboard.writeText(boothUrl(b.dataset.copy));
+          setStatus('Link booth disalin.');
+        };
+      });
+      root.querySelectorAll('[data-del]').forEach((b) => {
+        b.onclick = () => {
+          state.sessions = state.sessions.filter((x) => x.id !== b.dataset.del);
+          persistCloud('Sesi dipadam.');
+        };
+      });
     }
 
     function renderAll() {
@@ -453,13 +493,16 @@
       document.getElementById('modeWelcome').classList.toggle('active-pill', state.boothMode === 'welcome');
       document.getElementById('statSessions').textContent = state.sessions.length;
       document.getElementById('statTemplates').textContent = state.templates.length;
+      document.getElementById('countdownSec').value = state.countdownSec;
 
+      const recentEl = document.getElementById('recentSessions');
       const recent = state.sessions.slice(0, 3);
-      document.getElementById('recentSessions').innerHTML =
-        recent.length ? recent.map(sessionRowHtml).join('') : '<div class="muted">Belum ada sesi.</div>';
+      recentEl.innerHTML = recent.length ? recent.map(sessionRowHtml).join('') : '<div class="muted">Belum ada sesi.</div>';
+      wireSessionActions(recentEl);
 
-      document.getElementById('sessionList').innerHTML =
-        state.sessions.length ? state.sessions.map(sessionRowHtml).join('') : '<div class="muted">Buat sesi pertama di atas.</div>';
+      const listEl = document.getElementById('sessionList');
+      listEl.innerHTML = state.sessions.length ? state.sessions.map(sessionRowHtml).join('') : '<div class="muted">Buat sesi pertama di atas.</div>';
+      wireSessionActions(listEl);
 
       const tplOptions = state.templates.map((t) => `<option value="${t.id}">${t.name}</option>`).join('');
       document.getElementById('newSessionTpl').innerHTML = tplOptions;
@@ -473,12 +516,18 @@
     }
 
     async function syncAuth() {
-      const { data: { session } } = await sb.auth.getSession();
-      document.getElementById('loginView').style.display = session ? 'none' : 'flex';
-      document.getElementById('appView').style.display = session ? 'grid' : 'none';
-      if (session) {
-        document.getElementById('userEmail').textContent = session.user.email || '';
-        await loadCloud();
+      try {
+        const { data: { session } } = await sb.auth.getSession();
+        document.getElementById('loginView').style.display = session ? 'none' : 'flex';
+        document.getElementById('appView').style.display = session ? 'grid' : 'none';
+        if (session) {
+          document.getElementById('userEmail').textContent = session.user.email || '';
+          await loadCloud();
+        }
+      } catch (err) {
+        document.getElementById('loginView').style.display = 'flex';
+        document.getElementById('appView').style.display = 'none';
+        document.getElementById('loginMsg').textContent = err.message;
       }
     }
 
@@ -496,6 +545,7 @@
     };
 
     document.getElementById('logoutBtn').onclick = async () => {
+      stopPreviewCam();
       await sb.auth.signOut();
       await syncAuth();
     };
@@ -560,7 +610,25 @@
       const tpl = getActiveTpl();
       if (!tpl || !tpl.overlayUrl) return setStatus('Upload PNG frame 4R dulu.');
       tpl.name = document.getElementById('tplName').value.trim() || 'Frame 4R';
+      state.countdownSec = Number(document.getElementById('countdownSec').value) || 3;
       persistCloud('Template disimpan.');
+    };
+
+    document.getElementById('toggleCamBtn').onclick = async () => {
+      if (previewStream) return stopPreviewCam();
+      try {
+        previewStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } },
+          audio: false,
+        });
+        const v = document.getElementById('wCamVideo');
+        v.srcObject = previewStream;
+        await v.play();
+        v.style.display = 'block';
+        document.getElementById('toggleCamBtn').textContent = 'Tutup Live Cam';
+      } catch (err) {
+        setStatus(err.message);
+      }
     };
 
     document.getElementById('welcomeFile').onchange = async (e) => {
