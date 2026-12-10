@@ -54,7 +54,7 @@
     }
     .ring-wrap svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
     .ring-bg { fill: rgba(44, 20, 34, 0.46); stroke: rgba(255, 214, 232, 0.32); stroke-width: 7; }
-    .ring-prog { fill: none; stroke: #ffb3d4; stroke-width: 7; stroke-linecap: round; transition: stroke-dashoffset 0.1s linear; }
+    .ring-prog { fill: none; stroke: #ffb3d4; stroke-width: 7; stroke-linecap: round; }
     .ring-num { position: relative; font-size: 84px; font-weight: 800; color: #fff; text-shadow: 0 4px 18px rgba(219, 102, 156, 0.65); line-height: 1; }
 
     .flash { position: fixed; inset: 0; z-index: 25; background: #fff7fb; opacity: 0; pointer-events: none; transition: opacity 0.2s; }
@@ -476,7 +476,7 @@
         const utter = new SpeechSynthesisUtterance(words[num] || String(num));
         utter.lang = 'en-US';
         utter.pitch = 1.38;
-        utter.rate = 1.08;
+        utter.rate = 0.92;
         utter.volume = 1.0;
         const v = preferredCuteVoice || pickCuteFemaleVoice();
         if (v) utter.voice = v;
@@ -566,7 +566,7 @@
           count1SoundUrl: '',
           ...(cfg.welcome || {}),
         },
-        countdownSec: Number(cfg.countdownSec) || 3,
+        countdownSec: Math.max(3, Number(cfg.countdownSec) || 3),
         canvas: cfg.canvas || { w: 1200, h: 1800 },
         mirrorHalfToRight: cfg.mirrorHalfToRight !== false,
         overlayUrl: tpl?.overlayUrl || cfg.overlayUrl,
@@ -659,30 +659,35 @@
     }
 
     async function runCountdown(sec, token) {
+      const steps = Math.max(3, Math.round(Number(sec) || 3));
+      const msPerStep = 1000;
+      const totalMs = steps * msPerStep;
       ringWrap.style.display = 'flex';
-      const totalMs = sec * 1000;
-      const start = performance.now();
-      let lastSpoken = null;
 
-      while (true) {
+      for (let stepIdx = 0; stepIdx < steps; stepIdx++) {
         if (token !== runToken) {
           ringWrap.style.display = 'none';
           if ('speechSynthesis' in window) window.speechSynthesis.cancel();
           return false;
         }
-        const elapsed = performance.now() - start;
-        const leftMs = Math.max(0, totalMs - elapsed);
-        const currentDigit = Math.max(1, Math.ceil(leftMs / 1000));
-        ringNum.textContent = currentDigit;
-        ringProg.style.strokeDashoffset = CIRC * (1 - leftMs / totalMs);
+        const digit = steps - stepIdx;
+        ringNum.textContent = digit;
+        playCountdownVoice(digit);
 
-        if (leftMs > 0 && currentDigit !== lastSpoken) {
-          lastSpoken = currentDigit;
-          playCountdownVoice(currentDigit);
+        const stepStart = performance.now();
+        while (true) {
+          if (token !== runToken) {
+            ringWrap.style.display = 'none';
+            if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+            return false;
+          }
+          const stepElapsed = performance.now() - stepStart;
+          const totalElapsed = stepIdx * msPerStep + Math.min(msPerStep, stepElapsed);
+          const leftRatio = Math.max(0, 1 - totalElapsed / totalMs);
+          ringProg.style.strokeDashoffset = CIRC * (1 - leftRatio);
+          if (stepElapsed >= msPerStep) break;
+          await sleep(30);
         }
-
-        if (leftMs <= 0) break;
-        await sleep(40);
       }
 
       ringWrap.style.display = 'none';
@@ -808,7 +813,7 @@
       buildStrip(total);
       setToast('');
 
-      await sleep(350);
+      await sleep(700);
 
       for (let i = 0; i < total; i++) {
         stripEl.children[i]?.classList.add('active');
@@ -820,9 +825,9 @@
         const shot = grabShot();
         shots.push(shot);
         fillThumb(i, shot);
-        await sleep(120);
+        await sleep(160);
         flashEl.classList.remove('on');
-        await sleep(450);
+        await sleep(750);
       }
 
       if (token !== runToken) return;
