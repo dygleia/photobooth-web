@@ -1,59 +1,87 @@
 <!doctype html>
-<html lang="ms">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <title>Photobooth</title>
+  <title>Callas Photobooth</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script src="./config.js"></script>
   <style>
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; user-select: none; }
-    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; color: #fff; }
+    * { box-sizing: border-box; font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #180e14; color: #fff; }
 
-    .stage { position: fixed; inset: 0; width: 100vw; height: 100dvh; background: #000; overflow: hidden; }
+    .stage { position: fixed; inset: 0; width: 100vw; height: 100dvh; background: #180e14; overflow: hidden; }
     video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
 
+    .glass-btn {
+      background: linear-gradient(135deg, rgba(255, 224, 238, 0.42), rgba(244, 152, 194, 0.28));
+      backdrop-filter: blur(18px) saturate(160%);
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      border: 1.5px solid rgba(255, 255, 255, 0.62);
+      box-shadow:
+        0 12px 32px rgba(140, 35, 82, 0.28),
+        inset 0 2px 4px rgba(255, 255, 255, 0.72),
+        inset 0 -3px 6px rgba(219, 102, 156, 0.28);
+      color: #fff;
+      text-shadow: 0 1px 8px rgba(92, 20, 54, 0.45);
+      transition: transform 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+    }
+    .glass-btn:active:not(:disabled) {
+      transform: scale(0.96);
+      box-shadow: 0 6px 18px rgba(140, 35, 82, 0.24), inset 0 2px 4px rgba(255, 255, 255, 0.55);
+    }
+
     .close-btn {
-      position: fixed; top: max(16px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left));
-      z-index: 20; width: 46px; height: 46px; border-radius: 50%; border: 0;
-      background: rgba(0, 0, 0, 0.35); color: #fff; font-size: 24px; line-height: 1;
+      position: fixed; top: max(18px, env(safe-area-inset-top)); left: max(18px, env(safe-area-inset-left));
+      z-index: 20; width: 48px; height: 48px; border-radius: 50%;
+      background: rgba(255, 235, 244, 0.24);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1.5px solid rgba(255, 255, 255, 0.5);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25), inset 0 1px 2px rgba(255,255,255,0.6);
+      color: #fff; font-size: 20px; font-weight: 700; line-height: 1;
       display: none; align-items: center; justify-content: center; cursor: pointer;
     }
 
     .ring-wrap {
-      position: fixed; left: 50%; top: 47%; transform: translate(-50%, -50%);
-      z-index: 15; width: 184px; height: 184px; display: none;
+      position: fixed; left: 50%; top: 46%; transform: translate(-50%, -50%);
+      z-index: 15; width: 192px; height: 192px; display: none;
       align-items: center; justify-content: center; pointer-events: none;
     }
     .ring-wrap svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
-    .ring-bg { fill: rgba(20, 18, 16, 0.56); stroke: rgba(242, 214, 138, 0.25); stroke-width: 6; }
-    .ring-prog { fill: none; stroke: #f2d68a; stroke-width: 6; stroke-linecap: round; transition: stroke-dashoffset 0.1s linear; }
-    .ring-num { position: relative; font-size: 86px; font-weight: 800; color: #f2d68a; line-height: 1; }
+    .ring-bg { fill: rgba(44, 20, 34, 0.46); stroke: rgba(255, 214, 232, 0.32); stroke-width: 7; }
+    .ring-prog { fill: none; stroke: #ffb3d4; stroke-width: 7; stroke-linecap: round; transition: stroke-dashoffset 0.1s linear; }
+    .ring-num { position: relative; font-size: 84px; font-weight: 800; color: #fff; text-shadow: 0 4px 18px rgba(219, 102, 156, 0.65); line-height: 1; }
 
-    .flash { position: fixed; inset: 0; z-index: 25; background: #fff; opacity: 0; pointer-events: none; transition: opacity 0.2s; }
-    .flash.on { opacity: 0.92; transition: none; }
+    .flash { position: fixed; inset: 0; z-index: 25; background: #fff7fb; opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+    .flash.on { opacity: 0.94; transition: none; }
 
     .tap-start {
       position: fixed; left: 50%; bottom: max(38px, env(safe-area-inset-bottom)); transform: translateX(-50%);
-      z-index: 18; padding: 18px 42px; border-radius: 999px; border: 2px solid rgba(255,255,255,0.45);
-      background: rgba(24, 16, 20, 0.72); backdrop-filter: blur(10px);
-      color: #fff; font-size: 20px; font-weight: 700; cursor: pointer; display: none;
+      z-index: 18; padding: 18px 46px; border-radius: 999px;
+      font-size: 20px; font-weight: 800; letter-spacing: 0.2px; cursor: pointer; display: none;
     }
+    .tap-start:active:not(:disabled) { transform: translateX(-50%) scale(0.96); }
 
     .strip {
       position: fixed; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); transform: translateX(-50%);
-      z-index: 18; display: none; gap: 10px; padding: 8px;
+      z-index: 18; display: none; gap: 12px; padding: 10px 14px; border-radius: 20px;
+      background: rgba(255, 232, 243, 0.22); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.42);
     }
     .thumb {
-      width: min(22vw, 152px); aspect-ratio: 1 / 1; position: relative; overflow: hidden;
-      background: rgba(110, 110, 115, 0.48); backdrop-filter: blur(4px);
-      border: 1.5px solid rgba(255, 255, 255, 0.32); border-radius: 4px;
+      width: min(21vw, 146px); aspect-ratio: 1 / 1; position: relative; overflow: hidden;
+      background: rgba(255, 235, 245, 0.22);
+      border: 1.5px solid rgba(255, 255, 255, 0.45); border-radius: 12px;
       display: flex; align-items: center; justify-content: center;
-      font-size: 28px; font-weight: 500; color: rgba(255, 255, 255, 0.78);
+      font-size: 26px; font-weight: 800; color: rgba(255, 255, 255, 0.9);
     }
-    .thumb.active { border-color: #f2d68a; box-shadow: 0 0 0 2px rgba(242, 214, 138, 0.35); }
-    .thumb.filled { border: 3px solid #fff; background: #000; }
+    .thumb.active { border-color: #ffb3d4; box-shadow: 0 0 0 3px rgba(255, 179, 212, 0.48); }
+    .thumb.filled { border: 2.5px solid #fff; background: #180e14; }
     .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
     .welcome { position: fixed; inset: 0; z-index: 30; background: transparent; display: block; overflow: hidden; }
@@ -64,76 +92,133 @@
     .welcome-fallback {
       position: relative; z-index: 1; height: 100%;
       display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
-      text-align: center; padding: max(36px, env(safe-area-inset-top)) 24px 0;
+      text-align: center; padding: max(42px, env(safe-area-inset-top)) 24px 0;
     }
-    .welcome-fallback h1 { margin: 0 0 6px; font-size: clamp(28px, 5vw, 46px); text-shadow: 0 4px 18px rgba(0,0,0,0.65); }
-    .welcome-fallback p { margin: 0; color: #f8e4ee; font-size: 16px; text-shadow: 0 2px 12px rgba(0,0,0,0.65); }
+    .welcome-badge {
+      padding: 6px 16px; border-radius: 999px; margin-bottom: 12px;
+      background: rgba(255, 232, 243, 0.28); backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.55);
+      font-size: 12px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase;
+    }
+    .welcome-fallback h1 { margin: 0 0 6px; font-size: clamp(30px, 5vw, 48px); font-weight: 800; text-shadow: 0 4px 20px rgba(74, 18, 45, 0.55); }
+    .welcome-fallback p { margin: 0; color: #ffeaf4; font-size: 16px; font-weight: 600; text-shadow: 0 2px 12px rgba(74, 18, 45, 0.55); }
     .welcome-start {
       position: absolute; z-index: 3; left: 50%; top: 78%; transform: translate(-50%, -50%);
-      height: 58px; font-size: 20px; background: #f4a7c8; color: #22121a;
-      border: 0; border-radius: 999px; font-weight: 800; cursor: pointer;
-      padding: 0 32px; white-space: nowrap; box-shadow: 0 10px 28px rgba(0,0,0,0.32);
+      height: 60px; font-size: 20px;
+      border-radius: 999px; font-weight: 800; cursor: pointer;
+      padding: 0 36px; white-space: nowrap;
+      backdrop-filter: blur(18px) saturate(160%);
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      border: 1.5px solid rgba(255, 255, 255, 0.68);
+      box-shadow:
+        0 14px 34px rgba(140, 35, 82, 0.32),
+        inset 0 2px 4px rgba(255, 255, 255, 0.78),
+        inset 0 -3px 6px rgba(180, 62, 118, 0.25);
+      transition: transform 0.16s ease;
     }
+    .welcome-start:active:not(:disabled) { transform: translate(-50%, -50%) scale(0.96); }
+
     .pair-pill {
-      position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left));
-      z-index: 34; padding: 7px 13px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.25);
-      background: rgba(20, 14, 18, 0.65); color: #f8e4ee; font-size: 12px; font-weight: 700; cursor: pointer;
+      position: fixed; top: max(16px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left));
+      z-index: 34; padding: 8px 15px; border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.45);
+      background: rgba(45, 20, 34, 0.45); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      color: #ffeaf4; font-size: 12px; font-weight: 700; cursor: pointer;
     }
-    .pair-pill.ok { border-color: #7ee787; color: #c7f9cc; }
+    .pair-pill.ok { border-color: rgba(167, 243, 208, 0.75); background: rgba(20, 83, 45, 0.45); color: #d1fae5; }
     .secret-edit { position: absolute; top: 0; right: 0; z-index: 4; width: 84px; height: 84px; background: transparent; border: 0; }
 
     .modal {
-      position: fixed; inset: 0; z-index: 50; background: rgba(12, 8, 11, 0.86);
+      position: fixed; inset: 0; z-index: 50; background: rgba(28, 12, 21, 0.65);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
       display: none; align-items: center; justify-content: center; padding: 20px;
     }
     .modal-card {
-      width: 100%; max-width: 340px; background: #22181e; border: 1px solid #493340;
-      border-radius: 16px; padding: 18px; text-align: center;
+      width: 100%; max-width: 350px;
+      background: linear-gradient(160deg, rgba(255, 244, 249, 0.94), rgba(252, 231, 241, 0.92));
+      border: 1.5px solid rgba(255, 255, 255, 0.85);
+      border-radius: 26px; padding: 22px; text-align: center; color: #3b1c2c;
+      box-shadow: 0 24px 50px rgba(92, 20, 54, 0.28);
     }
-    .modal-card h2 { margin: 0 0 6px; font-size: 18px; }
-    .modal-card p { margin: 0 0 12px; font-size: 13px; color: #d8bccb; }
+    .modal-card h2 { margin: 0 0 6px; font-size: 19px; font-weight: 800; color: #7a1c47; }
+    .modal-card p { margin: 0 0 14px; font-size: 13px; color: #7d5669; }
     .modal-card input {
-      width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #593e4e;
-      background: #140e12; color: #fff; font-size: 24px; font-weight: 800;
+      width: 100%; padding: 12px; border-radius: 14px; border: 1.5px solid #ecc6d8;
+      background: #fff; color: #5c1637; font-size: 24px; font-weight: 800;
       text-align: center; letter-spacing: 6px; user-select: text;
     }
-    .modal-row { display: flex; gap: 8px; margin-top: 12px; }
-    .modal-row button { flex: 1; padding: 12px; border-radius: 10px; border: 0; font-weight: 700; cursor: pointer; background: #f4a7c8; color: #22121a; }
-    .modal-row button.alt { background: #362730; color: #fff; }
+    .modal-row { display: flex; gap: 10px; margin-top: 14px; }
+    .modal-row button {
+      flex: 1; padding: 12px; border-radius: 14px; border: 0; font-weight: 800; cursor: pointer;
+      background: linear-gradient(135deg, #f28bb8, #e0639b); color: #fff;
+      box-shadow: 0 6px 16px rgba(224, 99, 155, 0.32);
+    }
+    .modal-row button.alt { background: #f6e3ec; color: #5c3749; box-shadow: none; }
 
     .result {
-      position: fixed; inset: 0; z-index: 35; background: rgba(14, 10, 13, 0.96);
-      display: none; align-items: center; justify-content: center; padding: 20px; gap: 24px; flex-wrap: wrap;
+      position: fixed; inset: 0; z-index: 35;
+      background: radial-gradient(circle at top, rgba(64, 26, 46, 0.88), rgba(22, 10, 17, 0.94));
+      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      display: none; align-items: center; justify-content: center; padding: 22px; gap: 28px; flex-wrap: wrap;
     }
-    .result-photo { max-height: 78dvh; max-width: min(52vw, 440px); border-radius: 10px; background: #fff; }
-    .result-side { width: min(90vw, 310px); display: flex; flex-direction: column; gap: 12px; align-items: center; text-align: center; }
+    .result-photo {
+      max-height: 78dvh; max-width: min(50vw, 430px); border-radius: 16px; background: #fff;
+      border: 3px solid rgba(255, 255, 255, 0.85);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    .result-side {
+      width: min(92vw, 330px); padding: 20px; border-radius: 28px;
+      background: rgba(255, 235, 245, 0.14);
+      backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+      border: 1.5px solid rgba(255, 255, 255, 0.35);
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.32), inset 0 1px 3px rgba(255,255,255,0.45);
+      display: flex; flex-direction: column; gap: 12px; align-items: center; text-align: center;
+    }
     .timer-badge {
-      padding: 6px 14px; border-radius: 999px; background: #31232b;
-      color: #f2d68a; font-size: 14px; font-weight: 800;
+      padding: 6px 16px; border-radius: 999px;
+      background: rgba(255, 194, 222, 0.24); border: 1px solid rgba(255, 214, 233, 0.45);
+      color: #ffd6e9; font-size: 13px; font-weight: 800;
     }
     .qr-box {
-      background: #fff; padding: 10px; border-radius: 12px;
+      background: #fff; padding: 12px; border-radius: 18px;
       min-width: 176px; min-height: 176px;
-      display: flex; align-items: center; justify-content: center; color: #22121a; font-size: 12px;
+      box-shadow: 0 10px 26px rgba(74, 18, 45, 0.28);
+      display: flex; align-items: center; justify-content: center; color: #5c2740; font-size: 12px; font-weight: 700;
     }
-    .copies { display: flex; gap: 8px; width: 100%; }
+    .copies { display: flex; gap: 10px; width: 100%; }
     .copies button {
-      flex: 1; padding: 12px 0; border-radius: 12px; border: 2px solid #47333f;
-      background: #23181f; color: #fff; font-size: 16px; font-weight: 800; cursor: pointer;
+      flex: 1; padding: 12px 0; border-radius: 14px;
+      border: 1.5px solid rgba(255, 255, 255, 0.35);
+      background: rgba(255, 232, 243, 0.14); color: #fff;
+      font-size: 16px; font-weight: 800; cursor: pointer;
+      transition: all 0.15s ease;
     }
-    .copies button.active { border-color: #f4a7c8; background: #f4a7c8; color: #22121a; }
-    .result-actions { display: flex; gap: 10px; width: 100%; }
+    .copies button.active {
+      border-color: rgba(255, 255, 255, 0.85);
+      background: linear-gradient(135deg, rgba(255, 196, 224, 0.85), rgba(242, 139, 184, 0.85));
+      color: #3d1227;
+      box-shadow: 0 8px 20px rgba(242, 139, 184, 0.35), inset 0 1px 2px rgba(255,255,255,0.8);
+    }
+    .result-actions { display: flex; gap: 10px; width: 100%; margin-top: 2px; }
     .result-actions button {
-      flex: 1; padding: 14px 16px; border-radius: 999px; border: 0;
-      font-size: 16px; font-weight: 800; cursor: pointer; background: #f4a7c8; color: #22121a;
+      flex: 1; padding: 14px 16px; border-radius: 999px;
+      font-size: 15px; font-weight: 800; cursor: pointer;
     }
-    .result-actions button.alt { background: #2f2329; color: #fff; }
+    .result-actions button.alt {
+      background: rgba(255, 235, 245, 0.16);
+      backdrop-filter: blur(12px);
+      border: 1.5px solid rgba(255, 255, 255, 0.35);
+      color: #fff;
+      box-shadow: none;
+    }
     .result-actions button:disabled { opacity: 0.45; cursor: default; }
 
     .toast {
       position: fixed; top: max(18px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
-      z-index: 40; padding: 8px 16px; border-radius: 999px;
-      background: rgba(0, 0, 0, 0.55); color: #f8e4ee; font-size: 14px; pointer-events: none;
+      z-index: 40; padding: 8px 18px; border-radius: 999px;
+      background: rgba(45, 20, 34, 0.62); backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      color: #ffeaf4; font-size: 13px; font-weight: 700; pointer-events: none;
     }
     .toast:empty { opacity: 0; }
   </style>
@@ -143,8 +228,8 @@
     <video id="video" autoplay playsinline muted></video>
   </div>
 
-  <button class="pair-pill" id="pairPill">Printer: Belum Pair</button>
-  <button class="close-btn" id="cancelBtn" aria-label="Batal">✕</button>
+  <button class="pair-pill" id="pairPill">Printer: Not Paired</button>
+  <button class="close-btn" id="cancelBtn" aria-label="Cancel">✕</button>
 
   <div class="ring-wrap" id="ringWrap">
     <svg viewBox="0 0 184 184">
@@ -156,34 +241,35 @@
 
   <div class="flash" id="flash"></div>
 
-  <button class="tap-start" id="startBtn" disabled>Sentuh untuk Mula</button>
+  <button class="tap-start glass-btn" id="startBtn" disabled>Tap to Start</button>
   <div class="strip" id="strip"></div>
 
   <div class="welcome" id="welcomeView">
     <img class="welcome-bg" id="welcomeBg" alt="" />
     <div class="welcome-fallback" id="welcomeFallback">
+      <div class="welcome-badge">Callas Studio</div>
       <h1 id="welcomeTitle">Photobooth</h1>
-      <p>3 pose · cetak 2 jalur 2R</p>
+      <p>3 poses · prints 2 strips (2R)</p>
     </div>
-    <button class="welcome-start" id="welcomeBtn" disabled>Sentuh untuk Mula</button>
-    <button class="secret-edit" id="secretEdit" aria-label="Edit Frame"></button>
+    <button class="welcome-start" id="welcomeBtn" disabled>Tap to Start</button>
+    <button class="secret-edit" id="secretEdit" aria-label="Admin Settings"></button>
   </div>
 
   <div class="result" id="resultView">
-    <img id="resultImg" class="result-photo" alt="Hasil 4R" />
+    <img id="resultImg" class="result-photo" alt="4R Photo Strip" />
     <div class="result-side">
-      <div class="timer-badge" id="previewTimer">Tutup dalam 10s</div>
-      <div class="qr-box" id="qrBox">Jana QR...</div>
-      <div style="font-size:12px;color:#dfc2d0;">Imbas QR untuk simpan softcopy</div>
-      <div style="font-size:13px;color:#dfc2d0;">Nak print berapa keping 4R? (maks 3)</div>
+      <div class="timer-badge" id="previewTimer">Closing in 15s</div>
+      <div class="qr-box" id="qrBox">Generating QR...</div>
+      <div style="font-size:12px;color:#ffd9eb;font-weight:600;">Scan QR to download softcopy</div>
+      <div style="font-size:13px;color:#ffeaf4;font-weight:700;">How many 4R copies? (max 3)</div>
       <div class="copies" id="copiesRow">
         <button type="button" data-copies="1" class="active">1</button>
         <button type="button" data-copies="2">2</button>
         <button type="button" data-copies="3">3</button>
       </div>
       <div class="result-actions">
-        <button id="printBtn">Print</button>
-        <button id="retakeBtn" class="alt">Ambil Semula</button>
+        <button id="printBtn" class="glass-btn">Print</button>
+        <button id="retakeBtn" class="alt">Retake</button>
       </div>
     </div>
   </div>
@@ -191,16 +277,16 @@
   <div class="modal" id="pairModal">
     <div class="modal-card">
       <h2>Pair Print Agent</h2>
-      <p>Masukkan kod 6 digit dari laptop.</p>
+      <p>Enter the 6-digit code shown on your laptop.</p>
       <input id="pairInput" maxlength="6" inputmode="numeric" placeholder="000000" />
       <div class="modal-row">
-        <button id="savePairBtn">Sambung</button>
-        <button id="closePairBtn" class="alt">Tutup</button>
+        <button id="savePairBtn">Connect</button>
+        <button id="closePairBtn" class="alt">Close</button>
       </div>
     </div>
   </div>
 
-  <div class="toast" id="toast">Memuatkan...</div>
+  <div class="toast" id="toast">Loading...</div>
 
   <script>
     const sb = supabase.createClient(window.BOOTH_ENV.SUPABASE_URL, window.BOOTH_ENV.SUPABASE_ANON_KEY);
@@ -250,9 +336,18 @@
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const setToast = (t) => { toastEl.textContent = t || ''; };
 
+    function hexToRgba(hex, alpha) {
+      const clean = String(hex || '').replace('#', '').trim();
+      if (clean.length !== 6) return `rgba(244, 167, 200, ${alpha})`;
+      const r = parseInt(clean.slice(0, 2), 16);
+      const g = parseInt(clean.slice(2, 4), 16);
+      const b = parseInt(clean.slice(4, 6), 16);
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+
     async function refreshPairStatus() {
       if (!pairCode) {
-        pairPill.textContent = 'Printer: Belum Pair';
+        pairPill.textContent = 'Printer: Not Paired';
         pairPill.classList.remove('ok');
         return;
       }
@@ -262,10 +357,10 @@
         if (!res.ok) throw new Error();
         const hb = await res.json();
         const online = Date.now() - Number(hb.seenAt || 0) < 25000;
-        pairPill.textContent = online ? `Pair ${pairCode} · Sedia` : `Pair ${pairCode} · Offline`;
+        pairPill.textContent = online ? `Pair ${pairCode} · Ready` : `Pair ${pairCode} · Offline`;
         pairPill.classList.toggle('ok', online);
       } catch {
-        pairPill.textContent = `Pair ${pairCode} · Tunggu laptop`;
+        pairPill.textContent = `Pair ${pairCode} · Waiting Laptop`;
         pairPill.classList.remove('ok');
       }
     }
@@ -275,7 +370,7 @@
         const img = new Image();
         img.crossOrigin = 'anonymous';
         img.onload = () => resolve(img);
-        img.onerror = () => reject(new Error('Gagal muat frame PNG.'));
+        img.onerror = () => reject(new Error('Failed to load PNG frame.'));
         img.src = url + (url.includes('?') ? '&' : '?') + 't=' + Date.now();
       });
     }
@@ -300,7 +395,7 @@
           imgX: 0,
           imgY: 0,
           imgScale: 1,
-          btnText: 'Sentuh untuk Mula',
+          btnText: 'Tap to Start',
           btnBg: '#f4a7c8',
           btnColor: '#22121a',
           btnX: 50,
@@ -328,13 +423,15 @@
         welcomeFallback.style.display = 'flex';
       }
       const scale = Number(w.btnScale) || 1;
-      welcomeBtn.textContent = w.btnText || 'Mula';
+      const bgHex = w.btnBg || '#f4a7c8';
+      welcomeBtn.textContent = w.btnText || 'Tap to Start';
       welcomeBtn.style.left = (w.btnX ?? 50) + '%';
       welcomeBtn.style.top = (w.btnY ?? 78) + '%';
-      welcomeBtn.style.background = w.btnBg || '#f4a7c8';
+      welcomeBtn.style.background = `linear-gradient(135deg, ${hexToRgba(bgHex, 0.72)}, ${hexToRgba(bgHex, 0.48)})`;
       welcomeBtn.style.color = w.btnColor || '#22121a';
-      welcomeBtn.style.height = Math.round(58 * scale) + 'px';
+      welcomeBtn.style.height = Math.round(60 * scale) + 'px';
       welcomeBtn.style.fontSize = Math.round(20 * scale) + 'px';
+      startBtn.textContent = w.btnText || 'Tap to Start';
     }
 
     function setCopies(n) {
@@ -444,7 +541,7 @@
     }
 
     async function publishSoftcopy(photoId, blob) {
-      qrBox.textContent = 'Jana QR...';
+      qrBox.textContent = 'Generating QR...';
       const folder = activeCfg?.sessionId && activeCfg.sessionId !== 'default'
         ? `${activeCfg.sessionId}/`
         : '';
@@ -454,15 +551,15 @@
         upsert: true,
       });
       if (error) {
-        qrBox.textContent = 'QR gagal';
+        qrBox.textContent = 'QR failed';
         return;
       }
       const { data } = sb.storage.from('booth-assets').getPublicUrl(path);
       qrBox.innerHTML = '';
       new QRCode(qrBox, {
         text: data.publicUrl,
-        width: 156,
-        height: 156,
+        width: 152,
+        height: 152,
         correctLevel: QRCode.CorrectLevel.M,
       });
     }
@@ -475,8 +572,8 @@
 
     function startPreviewTimer() {
       clearPreviewTimer();
-      let left = 10;
-      previewTimer.textContent = `Tutup dalam ${left}s`;
+      let left = 15;
+      previewTimer.textContent = `Closing in ${left}s`;
       previewTimerId = setInterval(() => {
         left -= 1;
         if (left <= 0) {
@@ -484,7 +581,7 @@
           resetToIdle(true);
           return;
         }
-        previewTimer.textContent = `Tutup dalam ${left}s`;
+        previewTimer.textContent = `Closing in ${left}s`;
       }, 1000);
     }
 
@@ -553,7 +650,7 @@
       if (token !== runToken) return;
       cancelBtn.style.display = 'none';
       stripEl.style.display = 'none';
-      setToast('Susun 4R...');
+      setToast('Preparing 4R strip...');
 
       finalBlob = await compose4R(shots);
       currentPhotoId = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -571,7 +668,7 @@
     async function init() {
       try {
         const res = await fetch(`${window.BOOTH_ENV.SUPABASE_URL}/storage/v1/object/public/booth-assets/event-config.json?t=${Date.now()}`);
-        if (!res.ok) throw new Error('Preset belum ada.');
+        if (!res.ok) throw new Error('Preset not configured yet.');
         activeCfg = resolvePreset(await res.json());
         document.title = activeCfg.eventName;
         welcomeTitle.textContent = activeCfg.eventName;
@@ -628,7 +725,7 @@
       if (!finalBlob) return;
       clearPreviewTimer();
       printBtn.disabled = true;
-      setToast(`Hantar ${selectedCopies} keping...`);
+      setToast(`Sending ${selectedCopies} ${selectedCopies > 1 ? 'copies' : 'copy'}...`);
       const prefix = pairCode ? `pair-${pairCode}__` : '';
       const path = `pending/${prefix}c${selectedCopies}__${currentPhotoId}.jpg`;
       const { error } = await sb.storage.from('print-queue').upload(path, finalBlob, {
@@ -639,7 +736,7 @@
         printBtn.disabled = false;
         return setToast(error.message);
       }
-      setToast(`Sedang print ${selectedCopies} keping...`);
+      setToast(`Printing ${selectedCopies} ${selectedCopies > 1 ? 'copies' : 'copy'}...`);
       await sleep(1800);
       resetToIdle(true);
     };
