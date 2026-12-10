@@ -463,7 +463,7 @@
 
         <section id="tab-welcome" style="display:none;">
           <h1>Welcome Screen</h1>
-          <p class="sub">Drag the poster to adjust framing, drag the glass button, and upload custom booth sounds.</p>
+          <p class="sub">Drag the poster to adjust framing, drag the glass button, and customize booth sounds & countdown voice.</p>
 
           <div class="grid2">
             <div class="card">
@@ -505,15 +505,36 @@
               <input id="wBtnScale" type="range" min="0.7" max="1.6" step="0.05" value="1" />
 
               <div class="sound-box">
-                <div style="font-weight:800;font-size:13.5px;color:var(--accent-dark);">🔊 Booth Sound Effects</div>
-                <div class="muted" style="margin-top:2px;">Upload custom MP3 / WAV / M4A, or leave default.</div>
+                <div style="font-weight:800;font-size:13.5px;color:var(--accent-dark);">🔊 Booth Sound & Cute Voice</div>
+                <div class="muted" style="margin-top:2px;">Built-in Cute English Female Voice counts "Three, Two, One!" automatically, or upload your own MP3/WAV.</div>
 
                 <label>Start Button Sound</label>
                 <input id="startSoundFile" type="file" accept="audio/*" />
                 <div class="muted" id="startSoundStatus" style="margin-top:4px;">Default: Soft Chime</div>
                 <div class="row" style="margin-top:6px;">
                   <button class="alt" id="testStartSoundBtn" type="button" style="padding:6px 12px;font-size:12px;">▶ Test</button>
-                  <button class="danger" id="clearStartSoundBtn" type="button" style="padding:6px 12px;font-size:12px;">Reset Default</button>
+                  <button class="danger" id="clearStartSoundBtn" type="button" style="padding:6px 12px;font-size:12px;">Reset</button>
+                </div>
+
+                <label>Countdown Voice (3 - 2 - 1)</label>
+                <div class="muted" id="countVoiceStatus" style="margin-bottom:6px;">Default: Cute English Female Voice</div>
+                <div class="row" style="margin-bottom:8px;">
+                  <button class="alt" id="testCountdownBtn" type="button" style="padding:6px 12px;font-size:12px;">▶ Test 3-2-1 Voice</button>
+                  <button class="danger" id="clearCountSoundsBtn" type="button" style="padding:6px 12px;font-size:12px;">Reset Voice</button>
+                </div>
+                <div class="row" style="gap:6px;">
+                  <div style="flex:1;">
+                    <span class="muted">Custom "3"</span>
+                    <input id="count3File" type="file" accept="audio/*" style="padding:6px;font-size:11px;" />
+                  </div>
+                  <div style="flex:1;">
+                    <span class="muted">Custom "2"</span>
+                    <input id="count2File" type="file" accept="audio/*" style="padding:6px;font-size:11px;" />
+                  </div>
+                  <div style="flex:1;">
+                    <span class="muted">Custom "1"</span>
+                    <input id="count1File" type="file" accept="audio/*" style="padding:6px;font-size:11px;" />
+                  </div>
                 </div>
 
                 <label>Camera Shutter Sound (Each Shot)</label>
@@ -521,7 +542,7 @@
                 <div class="muted" id="shutterSoundStatus" style="margin-top:4px;">Default: Camera Shutter</div>
                 <div class="row" style="margin-top:6px;">
                   <button class="alt" id="testShutterSoundBtn" type="button" style="padding:6px 12px;font-size:12px;">▶ Test</button>
-                  <button class="danger" id="clearShutterSoundBtn" type="button" style="padding:6px 12px;font-size:12px;">Reset Default</button>
+                  <button class="danger" id="clearShutterSoundBtn" type="button" style="padding:6px 12px;font-size:12px;">Reset</button>
                 </div>
               </div>
 
@@ -564,6 +585,9 @@
       btnScale: 1,
       startSoundUrl: '',
       shutterSoundUrl: '',
+      count3SoundUrl: '',
+      count2SoundUrl: '',
+      count1SoundUrl: '',
     });
 
     let state = {
@@ -588,6 +612,34 @@
     const uid = (p) => `${p}_${Math.random().toString(16).slice(2, 10)}${Date.now().toString(16).slice(-4)}`;
     const getActiveTpl = () => state.templates.find((t) => t.id === activeTplId) || state.templates[0];
     const boothUrl = (sessionId) => new URL(`./index.html?session=${encodeURIComponent(sessionId)}`, location.href).href;
+
+    function speakCuteTest(num) {
+      if (!('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const words = { 3: 'Three!', 2: 'Two!', 1: 'One!' };
+      const utter = new SpeechSynthesisUtterance(words[num] || String(num));
+      utter.lang = 'en-US';
+      utter.pitch = 1.38;
+      utter.rate = 1.08;
+      const voices = window.speechSynthesis.getVoices().filter((v) => /^en(-|_)/i.test(v.lang));
+      const cute = voices.find((v) => /samantha|karen|victoria|tessa|ava|zira|aria|jenny|female|google us/i.test(v.name));
+      if (cute) utter.voice = cute;
+      window.speechSynthesis.speak(utter);
+    }
+
+    function playTestCountdownSequence() {
+      const w = state.welcome;
+      [3, 2, 1].forEach((n, idx) => {
+        setTimeout(() => {
+          const customUrl = w[`count${n}SoundUrl`];
+          if (customUrl) {
+            new Audio(customUrl).play().catch(() => speakCuteTest(n));
+          } else {
+            speakCuteTest(n);
+          }
+        }, idx * 950);
+      });
+    }
 
     function playTestAudio(url, kind) {
       if (url) {
@@ -1094,6 +1146,11 @@
         ? `Custom file: ${w.shutterSoundUrl.split('/').pop()}`
         : 'Default: Camera Shutter';
 
+      const customNums = [3, 2, 1].filter((n) => Boolean(w[`count${n}SoundUrl`]));
+      document.getElementById('countVoiceStatus').textContent = customNums.length
+        ? `Custom audio set for: ${customNums.join(', ')}`
+        : 'Default: Cute English Female Voice';
+
       const bgHex = w.btnBg || '#f4a7c8';
       btn.textContent = w.btnText || 'Tap to Start';
       btn.style.left = w.btnX + '%';
@@ -1415,6 +1472,21 @@
       }
     };
 
+    [3, 2, 1].forEach((n) => {
+      document.getElementById(`count${n}File`).onchange = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        setStatus(`Uploading custom "${n}" voice...`);
+        try {
+          state.welcome[`count${n}SoundUrl`] = await uploadAudioFile(file, `sound-count-${n}`);
+          renderWelcome();
+          setStatus(`Custom "${n}" voice uploaded! Click Save Welcome Screen & Sounds.`);
+        } catch (err) {
+          setStatus(err.message);
+        }
+      };
+    });
+
     document.getElementById('shutterSoundFile').onchange = async (e) => {
       const file = e.target.files[0];
       if (!file) return;
@@ -1429,6 +1501,7 @@
     };
 
     document.getElementById('testStartSoundBtn').onclick = () => playTestAudio(state.welcome.startSoundUrl, 'start');
+    document.getElementById('testCountdownBtn').onclick = () => playTestCountdownSequence();
     document.getElementById('testShutterSoundBtn').onclick = () => playTestAudio(state.welcome.shutterSoundUrl, 'shutter');
 
     document.getElementById('clearStartSoundBtn').onclick = () => {
@@ -1436,6 +1509,15 @@
       document.getElementById('startSoundFile').value = '';
       renderWelcome();
       setStatus('Reset to default Soft Chime. Click Save to apply.');
+    };
+
+    document.getElementById('clearCountSoundsBtn').onclick = () => {
+      state.welcome.count3SoundUrl = '';
+      state.welcome.count2SoundUrl = '';
+      state.welcome.count1SoundUrl = '';
+      [3, 2, 1].forEach((n) => { document.getElementById(`count${n}File`).value = ''; });
+      renderWelcome();
+      setStatus('Reset to Cute English Female Voice. Click Save to apply.');
     };
 
     document.getElementById('clearShutterSoundBtn').onclick = () => {
