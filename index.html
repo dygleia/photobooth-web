@@ -445,7 +445,10 @@
 
     async function publishSoftcopy(photoId, blob) {
       qrBox.textContent = 'Jana QR...';
-      const path = `softcopy/${photoId}.jpg`;
+      const folder = activeCfg?.sessionId && activeCfg.sessionId !== 'default'
+        ? `${activeCfg.sessionId}/`
+        : '';
+      const path = `softcopy/${folder}${photoId}.jpg`;
       const { error } = await sb.storage.from('booth-assets').upload(path, blob, {
         contentType: 'image/jpeg',
         upsert: true,
