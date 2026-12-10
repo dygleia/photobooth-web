@@ -329,12 +329,117 @@
     let secretTaps = 0;
     let secretTimer = null;
 
+    let audioCtx = null;
+    let startAudioEl = null;
+    let shutterAudioEl = null;
+
     const queryPair = new URLSearchParams(location.search).get('pair');
     let pairCode = (queryPair || localStorage.getItem('callas_pair_code') || '').replace(/\D/g, '').slice(0, 6);
     if (pairCode) localStorage.setItem('callas_pair_code', pairCode);
 
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const setToast = (t) => { toastEl.textContent = t || ''; };
+
+    function unlockAudio() {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx && !audioCtx) audioCtx = new Ctx();
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    }
+
+    function playBuiltInStartChime() {
+      unlockAudio();
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.06);
+        gain.gain.setValueAtTime(0.001, now + idx * 0.06);
+        gain.gain.exponentialRampToValueAtTime(0.16, now + idx * 0.06 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.28);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + idx * 0.06);
+        osc.stop(now + idx * 0.06 + 0.3);
+      });
+    }
+
+    function playBuiltInShutter() {
+      unlockAudio();
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+
+      const bufferSize = Math.floor(audioCtx.sampleRate * 0.09);
+      const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.22));
+      }
+
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = buffer;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1600, now);
+
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.55, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      noise.start(now);
+
+      const clickOsc = audioCtx.createOscillator();
+      const clickGain = audioCtx.createGain();
+      clickOsc.type = 'triangle';
+      clickOsc.frequency.setValueAtTime(240, now + 0.055);
+      clickOsc.frequency.exponentialRampToValueAtTime(90, now + 0.11);
+      clickGain.gain.setValueAtTime(0.28, now + 0.055);
+      clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      clickOsc.connect(clickGain);
+      clickGain.connect(audioCtx.destination);
+      clickOsc.start(now + 0.055);
+      clickOsc.stop(now + 0.13);
+    }
+
+    function setupCustomSounds(w) {
+      if (w.startSoundUrl) {
+        startAudioEl = new Audio(w.startSoundUrl);
+        startAudioEl.preload = 'auto';
+      } else {
+        startAudioEl = null;
+      }
+      if (w.shutterSoundUrl) {
+        shutterAudioEl = new Audio(w.shutterSoundUrl);
+        shutterAudioEl.preload = 'auto';
+      } else {
+        shutterAudioEl = null;
+      }
+    }
+
+    function playStartSound() {
+      unlockAudio();
+      if (startAudioEl) {
+        startAudioEl.currentTime = 0;
+        startAudioEl.play().catch(() => playBuiltInStartChime());
+      } else {
+        playBuiltInStartChime();
+      }
+    }
+
+    function playShutterSound() {
+      unlockAudio();
+      if (shutterAudioEl) {
+        const clone = shutterAudioEl.cloneNode();
+        clone.play().catch(() => playBuiltInShutter());
+      } else {
+        playBuiltInShutter();
+      }
+    }
 
     function hexToRgba(hex, alpha) {
       const clean = String(hex || '').replace('#', '').trim();
@@ -401,6 +506,8 @@
           btnX: 50,
           btnY: 78,
           btnScale: 1,
+          startSoundUrl: '',
+          shutterSoundUrl: '',
           ...(cfg.welcome || {}),
         },
         countdownSec: Number(cfg.countdownSec) || 3,
@@ -432,6 +539,7 @@
       welcomeBtn.style.height = Math.round(60 * scale) + 'px';
       welcomeBtn.style.fontSize = Math.round(20 * scale) + 'px';
       startBtn.textContent = w.btnText || 'Tap to Start';
+      setupCustomSounds(w);
     }
 
     function setCopies(n) {
@@ -617,6 +725,7 @@
     }
 
     async function startSession() {
+      playStartSound();
       if (!(await ensureCamera())) return;
       if (!overlayImg) overlayImg = await loadImage(activeCfg.overlayUrl);
       const token = ++runToken;
@@ -638,6 +747,7 @@
         const ok = await runCountdown(activeCfg.countdownSec, token);
         if (!ok) return;
 
+        playShutterSound();
         flashEl.classList.add('on');
         const shot = grabShot();
         shots.push(shot);
