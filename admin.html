@@ -167,6 +167,11 @@
     .item:first-child { border-top: 0; padding-top: 0; }
     .muted { font-size: 12px; color: var(--muted); font-weight: 500; }
 
+    .sound-box {
+      margin-top: 14px; padding: 12px; border-radius: 16px;
+      background: rgba(255, 240, 247, 0.78); border: 1px solid #efd5e2;
+    }
+
     .stage { position: relative; width: 400px; height: 600px; background: #f3e6ed; overflow: hidden; user-select: none; touch-action: none; border: 2px solid #e7c8d8; border-radius: 14px; }
     .stage::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; border-left: 1px dashed rgba(0,0,0,0.35); pointer-events: none; z-index: 6; }
     .stage img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
@@ -458,7 +463,7 @@
 
         <section id="tab-welcome" style="display:none;">
           <h1>Welcome Screen</h1>
-          <p class="sub">Drag the poster to adjust framing, and drag the glass button to position it.</p>
+          <p class="sub">Drag the poster to adjust framing, drag the glass button, and upload custom booth sounds.</p>
 
           <div class="grid2">
             <div class="card">
@@ -499,7 +504,28 @@
               <label>Button Size (<span id="wScaleVal">100%</span>)</label>
               <input id="wBtnScale" type="range" min="0.7" max="1.6" step="0.05" value="1" />
 
-              <button id="saveWelcomeBtn" style="width:100%;margin-top:14px;">Save Welcome Screen</button>
+              <div class="sound-box">
+                <div style="font-weight:800;font-size:13.5px;color:var(--accent-dark);">🔊 Booth Sound Effects</div>
+                <div class="muted" style="margin-top:2px;">Upload custom MP3 / WAV / M4A, or leave default.</div>
+
+                <label>Start Button Sound</label>
+                <input id="startSoundFile" type="file" accept="audio/*" />
+                <div class="muted" id="startSoundStatus" style="margin-top:4px;">Default: Soft Chime</div>
+                <div class="row" style="margin-top:6px;">
+                  <button class="alt" id="testStartSoundBtn" type="button" style="padding:6px 12px;font-size:12px;">▶ Test</button>
+                  <button class="danger" id="clearStartSoundBtn" type="button" style="padding:6px 12px;font-size:12px;">Reset Default</button>
+                </div>
+
+                <label>Camera Shutter Sound (Each Shot)</label>
+                <input id="shutterSoundFile" type="file" accept="audio/*" />
+                <div class="muted" id="shutterSoundStatus" style="margin-top:4px;">Default: Camera Shutter</div>
+                <div class="row" style="margin-top:6px;">
+                  <button class="alt" id="testShutterSoundBtn" type="button" style="padding:6px 12px;font-size:12px;">▶ Test</button>
+                  <button class="danger" id="clearShutterSoundBtn" type="button" style="padding:6px 12px;font-size:12px;">Reset Default</button>
+                </div>
+              </div>
+
+              <button id="saveWelcomeBtn" style="width:100%;margin-top:14px;">Save Welcome Screen & Sounds</button>
             </div>
 
             <div class="card">
@@ -536,6 +562,8 @@
       btnX: 50,
       btnY: 78,
       btnScale: 1,
+      startSoundUrl: '',
+      shutterSoundUrl: '',
     });
 
     let state = {
@@ -552,6 +580,7 @@
     let activeAgent = null;
     let activeGalleryFolder = 'all';
     let pollTimer = null;
+    let testAudioCtx = null;
     const sessionPrints = new Map();
 
     const statusEl = document.getElementById('status');
@@ -559,6 +588,54 @@
     const uid = (p) => `${p}_${Math.random().toString(16).slice(2, 10)}${Date.now().toString(16).slice(-4)}`;
     const getActiveTpl = () => state.templates.find((t) => t.id === activeTplId) || state.templates[0];
     const boothUrl = (sessionId) => new URL(`./index.html?session=${encodeURIComponent(sessionId)}`, location.href).href;
+
+    function playTestAudio(url, kind) {
+      if (url) {
+        const a = new Audio(url);
+        a.play().catch((err) => setStatus(`Audio playback blocked: ${err.message}`));
+        return;
+      }
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!testAudioCtx) testAudioCtx = new Ctx();
+      if (testAudioCtx.state === 'suspended') testAudioCtx.resume();
+      const now = testAudioCtx.currentTime;
+
+      if (kind === 'start') {
+        [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+          const osc = testAudioCtx.createOscillator();
+          const gain = testAudioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.06);
+          gain.gain.setValueAtTime(0.001, now + idx * 0.06);
+          gain.gain.exponentialRampToValueAtTime(0.16, now + idx * 0.06 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.28);
+          osc.connect(gain);
+          gain.connect(testAudioCtx.destination);
+          osc.start(now + idx * 0.06);
+          osc.stop(now + idx * 0.06 + 0.3);
+        });
+      } else {
+        const bufferSize = Math.floor(testAudioCtx.sampleRate * 0.09);
+        const buffer = testAudioCtx.createBuffer(1, bufferSize, testAudioCtx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.22));
+        }
+        const noise = testAudioCtx.createBufferSource();
+        noise.buffer = buffer;
+        const filter = testAudioCtx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(1600, now);
+        const gain = testAudioCtx.createGain();
+        gain.gain.setValueAtTime(0.55, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(testAudioCtx.destination);
+        noise.start(now);
+      }
+    }
 
     function hexToRgba(hex, alpha) {
       const clean = String(hex || '').replace('#', '').trim();
@@ -1010,6 +1087,13 @@
       document.getElementById('wBtnScale').value = w.btnScale;
       document.getElementById('wScaleVal').textContent = Math.round(w.btnScale * 100) + '%';
 
+      document.getElementById('startSoundStatus').textContent = w.startSoundUrl
+        ? `Custom file: ${w.startSoundUrl.split('/').pop()}`
+        : 'Default: Soft Chime';
+      document.getElementById('shutterSoundStatus').textContent = w.shutterSoundUrl
+        ? `Custom file: ${w.shutterSoundUrl.split('/').pop()}`
+        : 'Default: Camera Shutter';
+
       const bgHex = w.btnBg || '#f4a7c8';
       btn.textContent = w.btnText || 'Tap to Start';
       btn.style.left = w.btnX + '%';
@@ -1304,7 +1388,61 @@
       state.welcome.imgScale = 1;
       renderWelcome();
       await refreshLibrary();
-      setStatus('Welcome frame uploaded. Drag to position, then click Save Welcome Screen.');
+      setStatus('Welcome frame uploaded. Drag to position, then click Save.');
+    };
+
+    async function uploadAudioFile(file, prefix) {
+      const ext = (file.name.split('.').pop() || 'mp3').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp3';
+      const path = `${prefix}-${Date.now()}.${ext}`;
+      const { error } = await sb.storage.from('booth-assets').upload(path, file, {
+        contentType: file.type || 'audio/mpeg',
+        upsert: false,
+      });
+      if (error) throw new Error(error.message);
+      return sb.storage.from('booth-assets').getPublicUrl(path).data.publicUrl;
+    }
+
+    document.getElementById('startSoundFile').onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      setStatus('Uploading start button sound...');
+      try {
+        state.welcome.startSoundUrl = await uploadAudioFile(file, 'sound-start');
+        renderWelcome();
+        setStatus('Start sound uploaded! Click Save Welcome Screen & Sounds.');
+      } catch (err) {
+        setStatus(err.message);
+      }
+    };
+
+    document.getElementById('shutterSoundFile').onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      setStatus('Uploading camera shutter sound...');
+      try {
+        state.welcome.shutterSoundUrl = await uploadAudioFile(file, 'sound-shutter');
+        renderWelcome();
+        setStatus('Shutter sound uploaded! Click Save Welcome Screen & Sounds.');
+      } catch (err) {
+        setStatus(err.message);
+      }
+    };
+
+    document.getElementById('testStartSoundBtn').onclick = () => playTestAudio(state.welcome.startSoundUrl, 'start');
+    document.getElementById('testShutterSoundBtn').onclick = () => playTestAudio(state.welcome.shutterSoundUrl, 'shutter');
+
+    document.getElementById('clearStartSoundBtn').onclick = () => {
+      state.welcome.startSoundUrl = '';
+      document.getElementById('startSoundFile').value = '';
+      renderWelcome();
+      setStatus('Reset to default Soft Chime. Click Save to apply.');
+    };
+
+    document.getElementById('clearShutterSoundBtn').onclick = () => {
+      state.welcome.shutterSoundUrl = '';
+      document.getElementById('shutterSoundFile').value = '';
+      renderWelcome();
+      setStatus('Reset to default Camera Shutter. Click Save to apply.');
     };
 
     document.getElementById('resetWelcomeImg').onclick = () => {
@@ -1377,7 +1515,7 @@
 
     document.getElementById('saveWelcomeBtn').onclick = () => {
       state.boothMode = 'welcome';
-      persistCloud('Welcome Screen saved.');
+      persistCloud('Welcome Screen & Sounds saved.');
     };
 
     if (location.hash === '#welcome') showTab('welcome');
