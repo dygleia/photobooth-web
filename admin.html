@@ -29,6 +29,8 @@
     input[type="color"] { height: 40px; padding: 4px; }
     button, a.btn { padding: 9px 14px; border-radius: 10px; border: 0; font-size: 14px; font-weight: 600; cursor: pointer; background: #241920; color: #fff; text-decoration: none; display: inline-block; }
     button.alt, a.btn.alt { background: #f5e6ee; color: #241920; }
+    button.danger { background: #fee2e2; color: #991b1b; }
+    button.danger:hover { background: #fecaca; }
     button.active-pill { background: #8c2352; color: #fff; }
     button:disabled { opacity: 0.55; cursor: not-allowed; }
     .item { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid #f2e4eb; }
@@ -63,30 +65,31 @@
       box-shadow: 0 8px 24px rgba(0,0,0,0.28);
     }
     .gallery {
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
-      gap: 8px; margin-top: 8px; max-height: 210px; overflow-y: auto;
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+      gap: 8px; margin-top: 8px; max-height: 230px; overflow-y: auto;
     }
     .gal-item {
-      position: relative; border: 2px solid #eedce5; border-radius: 10px; padding: 3px;
-      background: #faf4f7; cursor: pointer; overflow: hidden;
+      position: relative; border: 2px solid #eedce5; border-radius: 10px; padding: 4px;
+      background: #faf4f7; display: flex; flex-direction: column; gap: 4px;
     }
     .gal-item.selected { border-color: #8c2352; background: #fae6f0; }
-    .gal-item img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: block; border-radius: 6px; }
+    .gal-item img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: block; border-radius: 6px; cursor: pointer; }
     .gal-item.wide img { aspect-ratio: 4 / 3; }
     .gal-del {
-      position: absolute; top: 5px; right: 5px; z-index: 2;
-      width: 22px; height: 22px; padding: 0; border-radius: 50%;
-      background: rgba(36, 25, 32, 0.85); color: #fff;
-      font-size: 14px; line-height: 1; display: flex; align-items: center; justify-content: center;
+      width: 100%; padding: 3px 0; border-radius: 6px;
+      background: #fee2e2; color: #991b1b;
+      font-size: 11px; font-weight: 700; text-align: center; cursor: pointer;
     }
+    .gal-del:hover { background: #fecaca; }
     .pair-code { font-size: 30px; font-weight: 900; letter-spacing: 5px; color: #8c2352; line-height: 1.1; }
     .badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #f3e8ee; color: #5c4652; }
     .badge.online { background: #dcfce7; color: #166534; }
     .badge.offline { background: #fee2e2; color: #991b1b; }
-    .soft-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 14px; }
+    .folder-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .soft-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 14px; }
     .soft-card { background: #fff; border: 1px solid #eedce5; border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
     .soft-card img { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 8px; background: #f3e8ee; display: block; }
-    .status { font-size: 13px; color: #8c2352; min-height: 20px; margin-bottom: 12px; }
+    .status { font-size: 13px; color: #8c2352; min-height: 20px; margin-bottom: 12px; font-weight: 600; }
     @media (max-width: 820px) {
       .app { grid-template-columns: 1fr; }
       aside { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid #eedce5; }
@@ -185,7 +188,7 @@
 
       <section id="tab-print" style="display:none;">
         <h1>Print & Galeri</h1>
-        <p class="sub">Pantau status printer Canon G2010 dan cetak semula softcopy (+1 Print) terus dari dashboard.</p>
+        <p class="sub">Pilih folder sesi/event untuk lihat, cetak semula (+1 Print), atau padam photostrip.</p>
 
         <div class="card">
           <div class="row" style="justify-content:space-between;">
@@ -207,12 +210,13 @@
           </div>
         </div>
 
+        <div class="folder-tabs" id="galleryFolderTabs"></div>
         <div class="soft-grid" id="softcopyGrid"></div>
       </section>
 
       <section id="tab-sesi" style="display:none;">
         <h1>Sesi</h1>
-        <p class="sub">Setiap event ada link booth sendiri supaya tak bercampur.</p>
+        <p class="sub">Setiap event ada link booth & folder galeri sendiri supaya tak bercampur.</p>
 
         <div class="card">
           <div class="row">
@@ -247,7 +251,7 @@
             <label>Upload PNG Frame 4R (1200 × 1800)</label>
             <input id="frameFile" type="file" accept="image/png" />
 
-            <label>Frame 4R Tersimpan (klik pilih, × padam)</label>
+            <label>Frame 4R Tersimpan (klik gambar pilih, klik Padam buang)</label>
             <div class="gallery" id="frameLibrary"></div>
 
             <div class="row" style="margin-top:10px;">
@@ -296,7 +300,7 @@
             <label>Zoom Frame (<span id="wImgScaleVal">100%</span>)</label>
             <input id="wImgScale" type="range" min="0.5" max="2" step="0.02" value="1" />
 
-            <label>Frame Welcome Tersimpan (klik pilih, × padam)</label>
+            <label>Frame Welcome Tersimpan (klik gambar pilih, klik Padam buang)</label>
             <div class="gallery" id="welcomeLibrary"></div>
 
             <label>Teks Butang</label>
@@ -366,6 +370,7 @@
     let activeSlot = 0;
     let previewStream = null;
     let activeAgent = null;
+    let activeGalleryFolder = 'all';
     let pollTimer = null;
     const sessionPrints = new Map();
 
@@ -434,45 +439,149 @@
       });
     }
 
+    function renderGalleryFolderTabs(detectedFolders) {
+      const tabsEl = document.getElementById('galleryFolderTabs');
+      const map = new Map();
+      map.set('all', 'Semua Folder');
+      map.set('general', 'Umum / Tanpa Sesi');
+
+      state.sessions.forEach((s) => {
+        map.set(s.id, s.name);
+      });
+      detectedFolders.forEach((folderName) => {
+        if (!map.has(folderName)) map.set(folderName, folderName);
+      });
+
+      if (!map.has(activeGalleryFolder)) activeGalleryFolder = 'all';
+
+      tabsEl.innerHTML = Array.from(map.entries()).map(([key, label]) => `
+        <button type="button" class="alt ${activeGalleryFolder === key ? 'active-pill' : ''}" data-folder="${key}">
+          ${label}
+        </button>
+      `).join('');
+
+      tabsEl.querySelectorAll('[data-folder]').forEach((btn) => {
+        btn.onclick = () => {
+          activeGalleryFolder = btn.dataset.folder;
+          refreshSoftcopyGallery();
+        };
+      });
+    }
+
     async function refreshSoftcopyGallery() {
-      const { data, error } = await sb.storage.from('booth-assets').list('softcopy', {
-        limit: 60,
+      const grid = document.getElementById('softcopyGrid');
+      const { data: rootItems, error } = await sb.storage.from('booth-assets').list('softcopy', {
+        limit: 100,
         sortBy: { column: 'created_at', order: 'desc' },
       });
-      const grid = document.getElementById('softcopyGrid');
-      if (error || !Array.isArray(data)) {
+
+      if (error || !Array.isArray(rootItems)) {
         grid.innerHTML = `<div class="muted">${error ? error.message : 'Gagal muat galeri.'}</div>`;
         return;
       }
 
-      const items = data.filter((f) => /\.jpg$/i.test(f.name));
-      if (!items.length) {
-        grid.innerHTML = '<div class="card muted">Belum ada gambar diambil dari iPad.</div>';
+      const detectedFolders = new Set();
+      const folderNamesToScan = new Set(state.sessions.map((s) => s.id));
+
+      rootItems.forEach((entry) => {
+        if (!entry.id && entry.name && !entry.name.includes('.')) {
+          detectedFolders.add(entry.name);
+          folderNamesToScan.add(entry.name);
+        }
+      });
+
+      renderGalleryFolderTabs(detectedFolders);
+
+      let collected = [];
+
+      // 1. Fail terus di dalam softcopy/ (Umum / Tanpa Sesi)
+      if (activeGalleryFolder === 'all' || activeGalleryFolder === 'general') {
+        rootItems
+          .filter((f) => /\.jpg$/i.test(f.name))
+          .forEach((f) => {
+            collected.push({
+              storagePath: `softcopy/${f.name}`,
+              fileName: f.name,
+              id: f.name.replace(/\.jpg$/i, ''),
+              folderLabel: 'Umum',
+              createdAt: f.created_at || '',
+            });
+          });
+      }
+
+      // 2. Fail di dalam subfolder sesi: softcopy/<sessionId>/<photo>.jpg
+      const foldersToFetch = activeGalleryFolder === 'all'
+        ? Array.from(folderNamesToScan)
+        : (activeGalleryFolder === 'general' ? [] : [activeGalleryFolder]);
+
+      for (const folderId of foldersToFetch) {
+        const { data: subFiles } = await sb.storage.from('booth-assets').list(`softcopy/${folderId}`, {
+          limit: 100,
+          sortBy: { column: 'created_at', order: 'desc' },
+        });
+        if (!Array.isArray(subFiles)) continue;
+        const sesObj = state.sessions.find((s) => s.id === folderId);
+        const label = sesObj ? sesObj.name : folderId;
+        subFiles
+          .filter((f) => /\.jpg$/i.test(f.name))
+          .forEach((f) => {
+            collected.push({
+              storagePath: `softcopy/${folderId}/${f.name}`,
+              fileName: f.name,
+              id: f.name.replace(/\.jpg$/i, ''),
+              folderLabel: label,
+              createdAt: f.created_at || '',
+            });
+          });
+      }
+
+      collected.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+
+      if (!collected.length) {
+        grid.innerHTML = '<div class="card muted">Tiada gambar dalam folder sesi ini.</div>';
         return;
       }
 
-      grid.innerHTML = items.map((f) => {
-        const id = f.name.replace(/\.jpg$/i, '');
-        const url = sb.storage.from('booth-assets').getPublicUrl(`softcopy/${f.name}`).data.publicUrl;
-        const count = sessionPrints.get(id) || 0;
+      grid.innerHTML = collected.map((item) => {
+        const url = sb.storage.from('booth-assets').getPublicUrl(item.storagePath).data.publicUrl;
+        const count = sessionPrints.get(item.storagePath) || 0;
         return `
           <div class="soft-card">
-            <img src="${url}" alt="${id}" loading="lazy" />
-            <div class="muted" style="word-break:break-all;">${id}</div>
+            <img src="${url}" alt="${item.id}" loading="lazy" />
+            <div class="muted" style="word-break:break-all;"><strong>${item.folderLabel}</strong> · ${item.id}</div>
             <div class="row" style="justify-content:space-between;">
-              <a class="btn alt" href="${url}" download="${f.name}" target="_blank" style="padding:7px 10px;font-size:12px;">Muat Turun</a>
-              <button type="button" data-reprint="${id}" style="padding:7px 11px;font-size:12px;">+1 Print${count ? ` (${count})` : ''}</button>
+              <a class="btn alt" href="${url}" download="${item.fileName}" target="_blank" style="padding:6px 9px;font-size:12px;">Muat Turun</a>
+              <button type="button" data-reprint-path="${item.storagePath}" data-reprint-id="${item.id}" style="padding:6px 10px;font-size:12px;">+1 Print${count ? ` (${count})` : ''}</button>
+              <button type="button" class="danger" data-del-photo="${item.storagePath}" style="padding:6px 9px;font-size:12px;">Padam</button>
             </div>
           </div>
         `;
       }).join('');
 
-      grid.querySelectorAll('[data-reprint]').forEach((btn) => {
-        btn.onclick = () => reprintPhoto(btn.dataset.reprint, btn);
+      grid.querySelectorAll('[data-reprint-path]').forEach((btn) => {
+        btn.onclick = () => reprintPhoto(btn.dataset.reprintPath, btn.dataset.reprintId, btn);
+      });
+
+      grid.querySelectorAll('[data-del-photo]').forEach((btn) => {
+        btn.onclick = () => deleteSoftcopyPhoto(btn.dataset.delPhoto, btn);
       });
     }
 
-    async function reprintPhoto(photoId, btn) {
+    async function deleteSoftcopyPhoto(storagePath, btn) {
+      if (!confirm('Padam gambar photostrip ini secara kekal?')) return;
+      if (btn) btn.disabled = true;
+      setStatus('Memadam gambar...');
+      const { error } = await sb.storage.from('booth-assets').remove([storagePath]);
+      if (error) {
+        setStatus(`Gagal padam: ${error.message}`);
+        if (btn) btn.disabled = false;
+        return;
+      }
+      setStatus('Gambar dipadam.');
+      await refreshSoftcopyGallery();
+    }
+
+    async function reprintPhoto(storagePath, photoId, btn) {
       if (!activeAgent?.pairCode) {
         setStatus('Print Agent belum dikesan. Hidupkan print-worker.mjs di laptop dahulu.');
         return;
@@ -480,7 +589,7 @@
       if (btn) btn.disabled = true;
       setStatus(`Menghantar ${photoId} ke printer...`);
       try {
-        const { data: blob, error } = await sb.storage.from('booth-assets').download(`softcopy/${photoId}.jpg`);
+        const { data: blob, error } = await sb.storage.from('booth-assets').download(storagePath);
         if (error || !blob) throw new Error(error?.message || 'Softcopy tidak dijumpai.');
 
         const jobName = `pair-${activeAgent.pairCode}__c1__${photoId}.jpg`;
@@ -490,7 +599,7 @@
         });
         if (upErr) throw new Error(upErr.message);
 
-        sessionPrints.set(photoId, (sessionPrints.get(photoId) || 0) + 1);
+        sessionPrints.set(storagePath, (sessionPrints.get(storagePath) || 0) + 1);
         setStatus(`Berjaya hantar ${photoId} (1 keping) ke ${activeAgent.printer || 'printer'}.`);
         await refreshSoftcopyGallery();
       } catch (err) {
@@ -512,7 +621,7 @@
         const onSummaryTab = document.getElementById('tab-ringkasan').style.display !== 'none';
         if (onPrintTab) refreshPrintConsole();
         else if (onSummaryTab) refreshAgentStatus();
-      }, 5000);
+      }, 6000);
     }
 
     async function refreshLibrary() {
@@ -534,20 +643,23 @@
     }
 
     async function deleteAsset(kind, name, url) {
-      if (!confirm(`Padam ${name}?`)) return;
-      setStatus('Padam fail...');
+      if (!confirm(`Padam ${name} secara kekal?`)) return;
+      setStatus('Memadam fail...');
       const { error } = await sb.storage.from('booth-assets').remove([name]);
-      if (error) return setStatus(error.message);
+      if (error) {
+        setStatus(`Gagal padam: ${error.message}`);
+        return;
+      }
 
       let touched = false;
       if (kind === 'frame') {
         state.templates.forEach((t) => {
-          if (t.overlayUrl === url) {
+          if (t.overlayUrl && t.overlayUrl.includes(name)) {
             t.overlayUrl = '';
             touched = true;
           }
         });
-      } else if (state.welcome.imageUrl === url) {
+      } else if (state.welcome.imageUrl && state.welcome.imageUrl.includes(name)) {
         state.welcome.imageUrl = '';
         touched = true;
       }
@@ -567,18 +679,18 @@
       const frameEl = document.getElementById('frameLibrary');
       frameEl.innerHTML = library.frames.length
         ? library.frames.map((item) => `
-            <div class="gal-item ${tpl?.overlayUrl === item.url ? 'selected' : ''}" data-use-frame="${item.url}" title="${item.name}">
-              <img src="${item.url}" alt="" loading="lazy" />
-              <button class="gal-del" type="button" data-del-kind="frame" data-del-name="${item.name}" data-del-url="${item.url}" aria-label="Padam">×</button>
+            <div class="gal-item ${tpl?.overlayUrl === item.url ? 'selected' : ''}" title="${item.name}">
+              <img src="${item.url}" alt="" loading="lazy" data-use-frame="${item.url}" />
+              <button class="gal-del" type="button" data-del-kind="frame" data-del-name="${item.name}" data-del-url="${item.url}">Padam</button>
             </div>
           `).join('')
         : '<div class="muted">Belum ada frame tersimpan.</div>';
 
-      frameEl.querySelectorAll('[data-use-frame]').forEach((el) => {
-        el.onclick = () => {
+      frameEl.querySelectorAll('[data-use-frame]').forEach((img) => {
+        img.onclick = () => {
           const cur = getActiveTpl();
           if (!cur) return;
-          cur.overlayUrl = el.dataset.useFrame;
+          cur.overlayUrl = img.dataset.useFrame;
           renderSlots();
           renderLibraries();
           setStatus('Frame dipilih. Tekan Simpan Template kalau nak kunci.');
@@ -588,16 +700,16 @@
       const welcomeEl = document.getElementById('welcomeLibrary');
       welcomeEl.innerHTML = library.welcomes.length
         ? library.welcomes.map((item) => `
-            <div class="gal-item wide ${state.welcome.imageUrl === item.url ? 'selected' : ''}" data-use-welcome="${item.url}" title="${item.name}">
-              <img src="${item.url}" alt="" loading="lazy" />
-              <button class="gal-del" type="button" data-del-kind="welcome" data-del-name="${item.name}" data-del-url="${item.url}" aria-label="Padam">×</button>
+            <div class="gal-item wide ${state.welcome.imageUrl === item.url ? 'selected' : ''}" title="${item.name}">
+              <img src="${item.url}" alt="" loading="lazy" data-use-welcome="${item.url}" />
+              <button class="gal-del" type="button" data-del-kind="welcome" data-del-name="${item.name}" data-del-url="${item.url}">Padam</button>
             </div>
           `).join('')
         : '<div class="muted">Belum ada frame welcome tersimpan.</div>';
 
-      welcomeEl.querySelectorAll('[data-use-welcome]').forEach((el) => {
-        el.onclick = () => {
-          state.welcome.imageUrl = el.dataset.useWelcome;
+      welcomeEl.querySelectorAll('[data-use-welcome]').forEach((img) => {
+        img.onclick = () => {
+          state.welcome.imageUrl = img.dataset.useWelcome;
           renderWelcome();
           renderLibraries();
           setStatus('Frame welcome dipilih. Seret kalau perlu, lepas itu simpan.');
@@ -606,6 +718,7 @@
 
       document.querySelectorAll('[data-del-name]').forEach((btn) => {
         btn.onclick = (e) => {
+          e.preventDefault();
           e.stopPropagation();
           deleteAsset(btn.dataset.delKind, btn.dataset.delName, btn.dataset.delUrl);
         };
@@ -790,15 +903,22 @@
             <div class="muted">${s.id} · ${tpl ? tpl.name : 'Tiada template'}</div>
           </div>
           <div class="row">
+            <button class="alt" type="button" data-open-gal="${s.id}">Galeri</button>
             <button class="alt" type="button" data-copy="${s.id}">Salin link</button>
             <a class="btn alt" href="${boothUrl(s.id)}" target="_blank">Buka booth</a>
-            <button class="alt" type="button" data-del="${s.id}">Padam</button>
+            <button class="danger" type="button" data-del="${s.id}">Padam</button>
           </div>
         </div>
       `;
     }
 
     function wireSessionActions(root) {
+      root.querySelectorAll('[data-open-gal]').forEach((b) => {
+        b.onclick = () => {
+          activeGalleryFolder = b.dataset.openGal;
+          showTab('print');
+        };
+      });
       root.querySelectorAll('[data-copy]').forEach((b) => {
         b.onclick = async () => {
           await navigator.clipboard.writeText(boothUrl(b.dataset.copy));
