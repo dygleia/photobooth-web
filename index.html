@@ -333,7 +333,6 @@
     let startAudioEl = null;
     let shutterAudioEl = null;
     const countAudioEls = {};
-    let preferredCuteVoice = null;
 
     const queryPair = new URLSearchParams(location.search).get('pair');
     let pairCode = (queryPair || localStorage.getItem('callas_pair_code') || '').replace(/\D/g, '').slice(0, 6);
@@ -342,37 +341,10 @@
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const setToast = (t) => { toastEl.textContent = t || ''; };
 
-    function pickCuteFemaleVoice() {
-      if (!('speechSynthesis' in window)) return null;
-      const voices = window.speechSynthesis.getVoices();
-      if (!voices.length) return null;
-      const enVoices = voices.filter((v) => /^en(-|_)/i.test(v.lang));
-      const cuteNames = [
-        'Samantha', 'Karen', 'Victoria', 'Tessa', 'Moira', 'Fiona',
-        'Ava', 'Allison', 'Susan', 'Zira', 'Aria', 'Jenny',
-        'Google US English', 'Google UK English Female', 'Female'
-      ];
-      for (const name of cuteNames) {
-        const hit = enVoices.find((v) => v.name.toLowerCase().includes(name.toLowerCase()));
-        if (hit) {
-          preferredCuteVoice = hit;
-          return hit;
-        }
-      }
-      preferredCuteVoice = enVoices[0] || voices[0];
-      return preferredCuteVoice;
-    }
-
-    if ('speechSynthesis' in window) {
-      pickCuteFemaleVoice();
-      window.speechSynthesis.onvoiceschanged = pickCuteFemaleVoice;
-    }
-
     function unlockAudio() {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (Ctx && !audioCtx) audioCtx = new Ctx();
       if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
-      if ('speechSynthesis' in window && !preferredCuteVoice) pickCuteFemaleVoice();
     }
 
     function playBuiltInStartChime() {
@@ -458,30 +430,37 @@
       }
     }
 
-    function playCountdownVoice(num) {
+    function playCountdownTone(num) {
       unlockAudio();
       if (countAudioEls[num]) {
         const clone = countAudioEls[num].cloneNode();
-        clone.play().catch(() => speakCuteNumber(num));
+        clone.play().catch(() => playCuteChimeTone(num));
         return;
       }
-      speakCuteNumber(num);
+      playCuteChimeTone(num);
     }
 
-    function speakCuteNumber(num) {
-      if (!('speechSynthesis' in window)) return;
-      try {
-        window.speechSynthesis.cancel();
-        const words = { 3: 'Three!', 2: 'Two!', 1: 'One!' };
-        const utter = new SpeechSynthesisUtterance(words[num] || String(num));
-        utter.lang = 'en-US';
-        utter.pitch = 1.38;
-        utter.rate = 0.92;
-        utter.volume = 1.0;
-        const v = preferredCuteVoice || pickCuteFemaleVoice();
-        if (v) utter.voice = v;
-        window.speechSynthesis.speak(utter);
-      } catch {}
+    function playCuteChimeTone(num) {
+      unlockAudio();
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const tones = { 3: 659.25, 2: 783.99, 1: 987.77 };
+      const freq = tones[num] || 783.99;
+
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.15, now + 0.14);
+
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(0.24, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.26);
     }
 
     function playShutterSound() {
@@ -631,8 +610,8 @@
 
     function grabShot() {
       const c = document.createElement('canvas');
-      c.width = video.videoWidth;
-      c.height = video.videoHeight;
+      c.width = video.videoWidth || 1200;
+      c.height = video.videoHeight || 900;
       drawCover(c.getContext('2d'), video, 0, 0, c.width, c.height, true);
       return c;
     }
@@ -667,18 +646,16 @@
       for (let stepIdx = 0; stepIdx < steps; stepIdx++) {
         if (token !== runToken) {
           ringWrap.style.display = 'none';
-          if ('speechSynthesis' in window) window.speechSynthesis.cancel();
           return false;
         }
         const digit = steps - stepIdx;
         ringNum.textContent = digit;
-        playCountdownVoice(digit);
+        playCountdownTone(digit);
 
         const stepStart = performance.now();
         while (true) {
           if (token !== runToken) {
             ringWrap.style.display = 'none';
-            if ('speechSynthesis' in window) window.speechSynthesis.cancel();
             return false;
           }
           const stepElapsed = performance.now() - stepStart;
@@ -765,7 +742,6 @@
 
     function resetToIdle(showWelcome) {
       runToken++;
-      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
       clearPreviewTimer();
       ringWrap.style.display = 'none';
       cancelBtn.style.display = 'none';
@@ -779,7 +755,7 @@
     }
 
     async function ensureCamera() {
-      if (cameraReady) return true;
+      if (cameraReady && video.srcObject) return true;
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: 'user', width: { ideal: 1600 }, height: { ideal: 1200 } },
